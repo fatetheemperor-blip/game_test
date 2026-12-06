@@ -201,17 +201,46 @@
   </header>
 
   <!-- ========================================== -->
-  <!-- 0. หน้าจอถูกเตะออกจากห้อง (BANNED SCREEN)  -->
+  <!-- 0. หน้าจอแจ้งเตือนเมื่อถูกเตะ (BANNED)      -->
   <!-- ========================================== -->
-  <section id="banned-screen" class="hidden max-w-md mx-auto px-4 pt-16 text-center">
-    <div class="bg-slate-800/90 border border-rose-500/50 rounded-3xl p-8 shadow-2xl">
-      <div class="text-6xl mb-4">🚫</div>
+  <section id="banned-screen" class="hidden max-w-md mx-auto px-4 pt-12 pb-12">
+    <div class="bg-slate-800/90 border border-rose-500/50 rounded-3xl p-6 text-center shadow-2xl">
+      <div class="text-5xl mb-3">🚫</div>
       <h2 class="text-2xl font-extrabold text-rose-400 mb-2">คุณถูกเชิญออกจากห้องแล้ว</h2>
-      <p class="text-sm text-slate-300 leading-relaxed mb-6">
-        หัวหน้าห้อง (Host) ได้นำคุณออกจากเกมรอบนี้ และคืนตัวละครของคุณกลับเข้าสู่ตลาดแล้ว
+      <p class="text-sm text-slate-300">หัวหน้าห้องได้นำคุณออกจากรอบเกมนี้ กรุณารอหัวหน้าห้องรีเซ็ตห้องเพื่อเข้าร่วมใหม่ในรอบถัดไป</p>
+    </div>
+  </section>
+
+  <!-- ========================================== -->
+  <!-- 0.5 หน้ากรอกชื่อเพื่อเข้าร่วมห้อง (JOIN)    -->
+  <!-- ========================================== -->
+  <section id="join-screen" class="hidden max-w-md mx-auto px-4 pt-10 pb-12">
+    <div class="bg-slate-800/90 backdrop-blur border border-slate-700 rounded-3xl p-6 sm:p-7 shadow-2xl text-center">
+      <div class="text-5xl mb-3">🎲</div>
+      <h2 class="text-2xl font-extrabold text-white mb-1">เข้าร่วมห้องเกม</h2>
+      <p id="join-subtitle" class="text-xs sm:text-sm text-slate-400 mb-5">
+        ตั้งชื่อเล่นของคุณเพื่อเข้าสู่ล็อบบี้ (1 เครื่อง = 1 ID ถาวร ปิดเว็บแล้วกลับมาเล่นต่อได้)
       </p>
-      <div class="text-xs text-slate-400 bg-slate-900/70 rounded-2xl p-3 border border-slate-700">
-        หากหัวหน้าห้องกด "รีเซ็ตห้อง" เริ่มรอบใหม่ คุณจะสามารถกลับเข้ามาเล่นได้อีกครั้ง
+
+      <div id="join-form-box" class="space-y-4 text-left">
+        <div>
+          <label for="join-nickname-input" class="block text-xs font-semibold text-slate-300 mb-1.5">ชื่อเล่นของคุณ</label>
+          <input id="join-nickname-input" type="text" maxlength="16" placeholder="พิมพ์ชื่อเล่น..."
+            class="w-full bg-slate-900 text-white text-base font-semibold px-4 py-3 rounded-2xl border border-slate-600 focus:outline-none focus:border-amber-400">
+        </div>
+        <button onclick="joinRoom()" class="btn-game w-full py-3.5 rounded-2xl font-extrabold text-base bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 text-white">
+          🚪 เข้าสู่ห้องล็อบบี้
+        </button>
+      </div>
+
+      <!-- แจ้งเตือนเมื่อเกมเริ่มไปแล้ว -->
+      <div id="join-spectator-box" class="hidden space-y-4">
+        <div class="bg-amber-500/15 border border-amber-400/40 rounded-2xl p-4 text-xs sm:text-sm text-amber-200">
+          ⏳ เกมรอบนี้กำลังดำเนินอยู่ คุณสามารถเข้าดูแบบผู้ชมได้ หรือรอหัวหน้าห้องรีเซ็ตเพื่อเริ่มรอบใหม่
+        </div>
+        <button onclick="enterSpectatorMode()" class="btn-game w-full py-3.5 rounded-2xl font-bold text-sm bg-slate-700 hover:bg-slate-600 text-white">
+          👀 เข้าชมกระดานเกม (โหมดผู้ชม)
+        </button>
       </div>
     </div>
   </section>
@@ -219,7 +248,7 @@
   <!-- ========================================== -->
   <!-- 1. หน้าล็อบบี้เข้าห้องและเลือกการ์ด (LOBBY) -->
   <!-- ========================================== -->
-  <section id="lobby-screen" class="max-w-4xl mx-auto px-3 sm:px-5 pt-4 pb-12">
+  <section id="lobby-screen" class="hidden max-w-4xl mx-auto px-3 sm:px-5 pt-4 pb-12">
     <!-- กล่องกรอกชื่อเล่น + รายชื่อคนในห้อง -->
     <div class="bg-slate-800/80 backdrop-blur border border-slate-700/90 rounded-3xl p-4 sm:p-5 mb-4 shadow-2xl">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
@@ -227,16 +256,21 @@
           <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-xs font-medium mb-1">
             🌐 Online Multiplayer • 6 Role Cards
           </div>
-          <h2 class="text-xl sm:text-2xl font-extrabold text-white">เข้าห้องและเลือกการ์ดตัวละคร</h2>
-          <p class="text-xs sm:text-sm text-slate-400">ตั้งชื่อเล่นแล้วแตะการ์ดที่ยังว่างเพื่อเข้าร่วมห้อง (ผู้เล่นคนแรกเป็น Host 👑)</p>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-white">เลือกการ์ดตัวละครของคุณ</h2>
+          <p class="text-xs sm:text-sm text-slate-400">เลือกได้คนละ 1 ตัวละคร (กดตัวใหม่เพื่อเปลี่ยน หรือกดซ้ำเพื่อยกเลิก)</p>
         </div>
 
-        <!-- ช่องตั้งชื่อเล่นของตัวเอง -->
-        <div class="bg-slate-900/80 p-2.5 rounded-2xl border border-slate-700 w-full sm:w-64">
-          <label for="nickname-input" class="block text-[11px] text-slate-400 mb-1">ชื่อเล่นของคุณ</label>
-          <input id="nickname-input" type="text" maxlength="16" placeholder="พิมพ์ชื่อเล่น..."
-            class="w-full bg-slate-800 text-white text-sm font-semibold px-3 py-2 rounded-xl border border-slate-600 focus:outline-none focus:border-amber-400"
-            oninput="handleNicknameInput(this.value)">
+        <!-- ช่องแก้ชื่อเล่น + ปุ่มออกจากห้อง -->
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-end gap-2 w-full sm:w-auto">
+          <div class="bg-slate-900/80 p-2.5 rounded-2xl border border-slate-700 flex-1 sm:w-52">
+            <label for="nickname-input" class="block text-[11px] text-slate-400 mb-1">ชื่อเล่นของคุณ</label>
+            <input id="nickname-input" type="text" maxlength="16" placeholder="พิมพ์ชื่อเล่น..."
+              class="w-full bg-slate-800 text-white text-sm font-semibold px-3 py-1.5 rounded-xl border border-slate-600 focus:outline-none focus:border-amber-400"
+              oninput="handleNicknameInput(this.value)">
+          </div>
+          <button onclick="leaveRoom()" class="btn-game px-3.5 py-2.5 rounded-2xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 font-bold text-xs shrink-0">
+            🚪 ออกจากห้อง
+          </button>
         </div>
       </div>
 
@@ -285,6 +319,12 @@
   <!-- 2. หน้ากระดานเกม (GAME SCREEN)             -->
   <!-- ========================================== -->
   <section id="game-screen" class="hidden max-w-5xl mx-auto px-3 sm:px-4 pt-3 pb-10">
+    <!-- แบนเนอร์โหมดผู้ชม -->
+    <div id="spectator-banner" class="hidden mb-3 px-4 py-2.5 rounded-2xl bg-indigo-500/20 border border-indigo-400/40 text-indigo-200 text-xs sm:text-sm font-medium flex items-center justify-between gap-2">
+      <span>👀 คุณกำลังรับชมเกมในโหมดผู้ชม (รอหัวหน้าห้องรีเซ็ตเพื่อเข้าร่วมรอบถัดไป)</span>
+      <button onclick="exitSpectatorMode()" class="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white shrink-0">กลับหน้าแรก</button>
+    </div>
+
     <!-- แถบ HUD ข้อมูลผู้เล่นทุกคน (พร้อมปุ่มเตะสำหรับ Host) -->
     <div id="players-status-bar" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 mb-4">
       <!-- สร้างด้วย JS -->
@@ -488,7 +528,7 @@
   <!-- ========================================== -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getDatabase, ref, onValue, set, update, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+    import { getDatabase, ref, onValue, set, update, get, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
     // การตั้งค่า Firebase Realtime Database
     const firebaseConfig = {
@@ -721,11 +761,14 @@
       localStorage.setItem('deal_dice_player_id', myPlayerId);
     }
 
-    let myNickname = localStorage.getItem('deal_dice_nickname') || ('ผู้เล่น_' + myPlayerId.slice(-3).toUpperCase());
+    let myNickname = localStorage.getItem('deal_dice_player_name') || localStorage.getItem('deal_dice_nickname') || ('ผู้เล่น_' + myPlayerId.slice(-3).toUpperCase());
+    localStorage.setItem('deal_dice_player_name', myNickname);
     document.getElementById('nickname-input').value = myNickname;
+    document.getElementById('join-nickname-input').value = myNickname;
 
     let roomState = null;
     let isLocalRolling = false;
+    let isSpectator = false;
     // เก็บค่า slider ชั่วคราวในเครื่องเวลาเสนอดีล
     let draftSplitPercents = {};
 
@@ -853,52 +896,169 @@
     function renderAll() {
       if (!roomState) return;
 
+      const joinScreen = document.getElementById('join-screen');
+      const lobbyScreen = document.getElementById('lobby-screen');
+      const gameScreen = document.getElementById('game-screen');
+      const gameoverScreen = document.getElementById('gameover-screen');
+      const bannedScreen = document.getElementById('banned-screen');
+
       // ตรวจสอบว่าถูกเตะหรือไม่
       if (roomState.bannedIds && roomState.bannedIds[myPlayerId]) {
-        document.getElementById('lobby-screen').classList.add('hidden');
-        document.getElementById('game-screen').classList.add('hidden');
-        document.getElementById('gameover-screen').classList.add('hidden');
+        joinScreen.classList.add('hidden');
+        lobbyScreen.classList.add('hidden');
+        gameScreen.classList.add('hidden');
+        gameoverScreen.classList.add('hidden');
         document.getElementById('event-modal').classList.add('hidden');
         document.getElementById('deal-offer-modal').classList.add('hidden');
         document.getElementById('market-modal').classList.add('hidden');
         document.getElementById('header-reset-btn').classList.add('hidden');
-        document.getElementById('banned-screen').classList.remove('hidden');
+        bannedScreen.classList.remove('hidden');
         return;
       }
 
-      document.getElementById('banned-screen').classList.add('hidden');
+      bannedScreen.classList.add('hidden');
       document.getElementById('header-reset-btn').classList.toggle('hidden', !isHost());
 
+      const isInRoom = Boolean(roomState.players && roomState.players[myPlayerId]);
+
+      // หากผู้เล่นยังไม่ได้อยู่ในห้อง -> แสดงหน้ากรอกชื่อเข้าห้อง (หรือโหมดผู้ชมถ้าเกมเริ่มแล้ว)
+      if (!isInRoom) {
+        if (roomState.phase === 'playing' && isSpectator) {
+          joinScreen.classList.add('hidden');
+          lobbyScreen.classList.add('hidden');
+          gameoverScreen.classList.add('hidden');
+          gameScreen.classList.remove('hidden');
+          document.getElementById('spectator-banner').classList.remove('hidden');
+          renderGame();
+          return;
+        }
+
+        isSpectator = false;
+        lobbyScreen.classList.add('hidden');
+        gameScreen.classList.add('hidden');
+        gameoverScreen.classList.add('hidden');
+        document.getElementById('event-modal').classList.add('hidden');
+        document.getElementById('deal-offer-modal').classList.add('hidden');
+        document.getElementById('market-modal').classList.add('hidden');
+        joinScreen.classList.remove('hidden');
+
+        const isLobby = roomState.phase === 'lobby';
+        document.getElementById('join-form-box').classList.toggle('hidden', !isLobby);
+        document.getElementById('join-spectator-box').classList.toggle('hidden', isLobby);
+        return;
+      }
+
+      // หากมี myPlayerId อยู่ใน rooms/main/players แล้ว -> ข้ามหน้ากรอกชื่อและดึงเข้าหน้าปัจจุบันอัตโนมัติ
+      isSpectator = false;
+      joinScreen.classList.add('hidden');
+      document.getElementById('spectator-banner').classList.add('hidden');
+
       if (roomState.phase === 'lobby') {
-        document.getElementById('lobby-screen').classList.remove('hidden');
-        document.getElementById('game-screen').classList.add('hidden');
-        document.getElementById('gameover-screen').classList.add('hidden');
+        lobbyScreen.classList.remove('hidden');
+        gameScreen.classList.add('hidden');
+        gameoverScreen.classList.add('hidden');
         document.getElementById('event-modal').classList.add('hidden');
         document.getElementById('deal-offer-modal').classList.add('hidden');
         document.getElementById('market-modal').classList.add('hidden');
         renderLobby();
       } else if (roomState.phase === 'playing') {
-        document.getElementById('lobby-screen').classList.add('hidden');
-        document.getElementById('gameover-screen').classList.add('hidden');
-        document.getElementById('game-screen').classList.remove('hidden');
+        lobbyScreen.classList.add('hidden');
+        gameoverScreen.classList.add('hidden');
+        gameScreen.classList.remove('hidden');
         renderGame();
       } else if (roomState.phase === 'finished') {
-        document.getElementById('lobby-screen').classList.add('hidden');
-        document.getElementById('game-screen').classList.add('hidden');
+        lobbyScreen.classList.add('hidden');
+        gameScreen.classList.add('hidden');
         document.getElementById('event-modal').classList.add('hidden');
         document.getElementById('deal-offer-modal').classList.add('hidden');
         document.getElementById('market-modal').classList.add('hidden');
-        document.getElementById('gameover-screen').classList.remove('hidden');
+        gameoverScreen.classList.remove('hidden');
         renderGameOver();
       }
     }
 
     // ==========================================
-    // 1. ล็อบบี้ (LOBBY ACTIONS & RENDER)
+    // 1. เข้าห้อง / ออกจากห้อง / ล็อบบี้ (TRANSACTION)
     // ==========================================
+    window.enterSpectatorMode = function () {
+      isSpectator = true;
+      renderAll();
+    };
+
+    window.exitSpectatorMode = function () {
+      isSpectator = false;
+      renderAll();
+    };
+
+    window.joinRoom = async function () {
+      const inputVal = document.getElementById('join-nickname-input').value.trim();
+      myNickname = inputVal || ('ผู้เล่น_' + myPlayerId.slice(-3).toUpperCase());
+      localStorage.setItem('deal_dice_player_name', myNickname);
+      document.getElementById('nickname-input').value = myNickname;
+
+      await runTransaction(roomRef, (currentData) => {
+        const data = currentData || createEmptyRoomData();
+        if (data.phase !== 'lobby') return currentData;
+        if (!data.players) data.players = {};
+
+        const playerCount = Object.keys(data.players).length;
+        if (!data.players[myPlayerId] && playerCount >= 6) {
+          return; // ยกเลิก transaction หากห้องเต็ม 6 คนแล้ว
+        }
+
+        if (!data.players[myPlayerId]) {
+          data.players[myPlayerId] = {
+            id: myPlayerId,
+            name: myNickname,
+            money: STARTING_MONEY,
+            position: 0,
+            color: '#94a3b8',
+            emoji: '👤',
+            joinedAt: Date.now()
+          };
+        } else {
+          data.players[myPlayerId].name = myNickname;
+        }
+
+        // ตั้ง Host อัตโนมัติหากยังไม่มี
+        if (!data.hostId || !data.players[data.hostId]) {
+          data.hostId = myPlayerId;
+        }
+        return data;
+      });
+    };
+
+    window.leaveRoom = async function () {
+      if (!roomState || roomState.phase !== 'lobby') return;
+
+      await runTransaction(roomRef, (currentData) => {
+        if (!currentData) return currentData;
+        if (currentData.charOwners) {
+          Object.keys(currentData.charOwners).forEach(cid => {
+            if (currentData.charOwners[cid] === myPlayerId) {
+              delete currentData.charOwners[cid];
+            }
+          });
+        }
+        if (currentData.players && currentData.players[myPlayerId]) {
+          delete currentData.players[myPlayerId];
+        }
+        if (currentData.hostId === myPlayerId) {
+          const remaining = currentData.players
+            ? Object.values(currentData.players).sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0))
+            : [];
+          currentData.hostId = remaining.length > 0 ? remaining[0].id : null;
+        }
+        return currentData;
+      });
+
+      showToast('ออกจากห้องเรียบร้อยแล้ว', 'info');
+    };
+
     window.handleNicknameInput = function (val) {
       myNickname = val.trim() || ('ผู้เล่น_' + myPlayerId.slice(-3).toUpperCase());
-      localStorage.setItem('deal_dice_nickname', myNickname);
+      localStorage.setItem('deal_dice_player_name', myNickname);
+      document.getElementById('join-nickname-input').value = myNickname;
       if (roomState && roomState.players[myPlayerId]) {
         update(ref(db, `rooms/main/players/${myPlayerId}`), { name: myNickname });
       }
@@ -907,58 +1067,50 @@
     window.selectCharacterInLobby = async function (charId) {
       if (!roomState || roomState.phase !== 'lobby') return;
 
-      const currentOwnerId = roomState.charOwners[charId];
-      // ถ้าคนอื่นเลือกไปแล้ว ห้ามเลือกซ้ำ
-      if (currentOwnerId && currentOwnerId !== myPlayerId) {
-        const ownerName = roomState.players[currentOwnerId]?.name || 'ผู้เล่นอื่น';
-        showToast(`การ์ดนี้ถูกเลือกโดย ${ownerName} แล้ว`, 'warning');
-        return;
-      }
+      let toastMsg = null;
+      let toastType = 'info';
 
-      const updates = {};
-      const myCurrentChars = getOwnedCharsOfPlayer(myPlayerId);
+      await runTransaction(roomRef, (currentData) => {
+        if (!currentData || currentData.phase !== 'lobby') return currentData;
+        if (!currentData.players || !currentData.players[myPlayerId]) return currentData;
+        if (!currentData.charOwners) currentData.charOwners = {};
 
-      // กดซ้ำการ์ดตัวเองเพื่อยกเลิก
-      if (currentOwnerId === myPlayerId) {
-        updates[`charOwners/${charId}`] = null;
-        updates[`players/${myPlayerId}`] = null;
-
-        // ถ้า Host ออก ให้โอน Host ให้คนถัดไป
-        if (roomState.hostId === myPlayerId) {
-          const remaining = getPlayersArray().filter(p => p.id !== myPlayerId);
-          updates['hostId'] = remaining.length > 0 ? remaining[0].id : null;
+        const currentOwnerId = currentData.charOwners[charId];
+        // ถ้าคนอื่นเลือกไปแล้ว ห้ามแย่ง
+        if (currentOwnerId && currentOwnerId !== myPlayerId) {
+          const ownerName = currentData.players[currentOwnerId]?.name || 'ผู้เล่นอื่น';
+          toastMsg = `การ์ดนี้ถูกเลือกโดย ${ownerName} แล้ว`;
+          toastType = 'warning';
+          return; // abort transaction
         }
-        await update(roomRef, updates);
-        showToast('ยกเลิกการเลือกการ์ดแล้ว', 'info');
-        return;
-      }
 
-      // ปลดการ์ดเก่าของตัวเองออกก่อน (เลือกได้ 1 ใบในล็อบบี้)
-      myCurrentChars.forEach(oldId => {
-        updates[`charOwners/${oldId}`] = null;
+        // ปลดการ์ดเดิมทั้งหมดที่ myPlayerId ถืออยู่ออกก่อนเสมอ (ป้องกัน 1 คนถือหลายตัว)
+        Object.keys(currentData.charOwners).forEach(cid => {
+          if (currentData.charOwners[cid] === myPlayerId) {
+            delete currentData.charOwners[cid];
+          }
+        });
+
+        // ถ้ากดซ้ำการ์ดเดิมของตัวเอง = ยกเลิกการเลือก
+        if (currentOwnerId === myPlayerId) {
+          currentData.players[myPlayerId].color = '#94a3b8';
+          currentData.players[myPlayerId].emoji = '👤';
+          toastMsg = 'ยกเลิกการเลือกการ์ดแล้ว';
+          toastType = 'info';
+          return currentData;
+        }
+
+        // กำหนดการ์ดใหม่ให้ myPlayerId
+        const char = getChar(charId);
+        currentData.charOwners[charId] = myPlayerId;
+        currentData.players[myPlayerId].color = char.color;
+        currentData.players[myPlayerId].emoji = char.emoji;
+        toastMsg = `เลือกการ์ด ${char.emoji} ${char.name} สำเร็จ!`;
+        toastType = 'success';
+        return currentData;
       });
 
-      const char = getChar(charId);
-      const existingPlayer = roomState.players[myPlayerId];
-
-      updates[`charOwners/${charId}`] = myPlayerId;
-      updates[`players/${myPlayerId}`] = {
-        id: myPlayerId,
-        name: myNickname,
-        money: STARTING_MONEY,
-        position: 0,
-        color: char.color,
-        emoji: char.emoji,
-        joinedAt: existingPlayer?.joinedAt || Date.now()
-      };
-
-      // ถ้ายังไม่มี Host ให้คนแรกที่เข้าเป็น Host
-      if (!roomState.hostId || !roomState.players[roomState.hostId]) {
-        updates['hostId'] = myPlayerId;
-      }
-
-      await update(roomRef, updates);
-      showToast(`เลือกการ์ด ${char.emoji} ${char.name} สำเร็จ!`, 'success');
+      if (toastMsg) showToast(toastMsg, toastType);
     };
 
     function renderLobby() {
@@ -1057,19 +1209,22 @@
       document.getElementById('lobby-market-preview').innerHTML = marketChars.length === 0
         ? '<span class="text-xs text-slate-400">ผู้เล่นเลือกครบทั้ง 6 ใบแล้ว</span>'
         : marketChars.map(c => `
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl ${c.badgeBg} border ${c.badgeBorder} text-xs font-medium text-white">
-              <span>${c.emoji}</span> ${c.name} <span class="text-amber-300 text-[10px]">(${formatMoney(c.price)})</span>
+            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl ${c.badgeBg} border ${c.badgeBorder} text-xs font-semibold ${c.textAccent}">
+              <span>${c.emoji}</span> ${c.name}
             </span>
           `).join('');
 
-      // ปุ่มเริ่มเกม (Host เท่านั้น, เริ่มได้ตั้งแต่ 1 คนขึ้นไป)
+      // ปุ่มเริ่มเกม (Host เท่านั้น, ทุกคนในห้องต้องเลือกการ์ดก่อน)
       const startBtn = document.getElementById('start-game-btn');
       const waitBanner = document.getElementById('waiting-host-banner');
+      const allSelected = players.length >= 1 && players.every(p => getOwnedCharsOfPlayer(p.id).length === 1);
       if (isHost()) {
         startBtn.classList.remove('hidden');
         waitBanner.classList.add('hidden');
-        startBtn.disabled = players.length < 1;
-        startBtn.textContent = `🚀 เริ่มเกมเลย! (${players.length} ผู้เล่น • ${marketChars.length} การ์ดในตลาด)`;
+        startBtn.disabled = !allSelected;
+        startBtn.textContent = allSelected
+          ? `🚀 เริ่มเกมเลย! (${players.length} ผู้เล่น • ${marketChars.length} การ์ดในตลาด)`
+          : `⏳ รอผู้เล่นทุกคนเลือกการ์ดให้ครบ (${players.filter(p => getOwnedCharsOfPlayer(p.id).length === 1).length}/${players.length})`;
       } else {
         startBtn.classList.add('hidden');
         waitBanner.classList.toggle('hidden', players.length === 0);
@@ -1079,7 +1234,10 @@
     window.startGame = async function () {
       if (!isHost()) return;
       const players = getPlayersArray();
-      if (players.length < 1) return;
+      if (players.length < 1 || !players.every(p => getOwnedCharsOfPlayer(p.id).length === 1)) {
+        showToast('ผู้เล่นทุกคนในห้องต้องเลือกการ์ดก่อนเริ่มเกม', 'warning');
+        return;
+      }
 
       // สุ่มอีเวนต์ 11 ช่อง
       const shuffledTemplates = [...EVENT_TEMPLATES].sort(() => Math.random() - 0.5);
