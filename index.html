@@ -334,7 +334,7 @@
     <div class="bg-slate-800/70 border border-dashed border-amber-400/40 rounded-3xl p-4 mb-5">
       <div class="flex items-center justify-between gap-2 mb-2">
         <div class="flex items-center gap-2 text-amber-300 font-bold text-sm">
-          <span>🛒</span> การ์ดที่เหลือจะเข้าสู่ "ตลาดตัวละคร" (ซื้อเพิ่มในเกมได้ ฿300)
+          <span>🛒</span> การ์ดที่เหลือจะเข้าสู่ "ตลาดตัวละคร" (สุ่มราคา ฿1,000–฿2,000 ใหม่ทุกตา)
         </div>
         <span id="lobby-market-count" class="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-semibold">6 ใบ</span>
       </div>
@@ -515,7 +515,7 @@
       <div class="flex items-center justify-between mb-3">
         <div>
           <h3 class="text-lg sm:text-xl font-extrabold text-amber-300">🛒 ตลาดตัวละคร</h3>
-          <p class="text-xs text-slate-400">ซื้อการ์ดที่ไม่มีเจ้าของเพิ่มได้ในเทิร์นของคุณ (ใบละ ฿300)</p>
+          <p class="text-xs text-slate-400">ราคาสุ่มเปลี่ยนใหม่ทุกตา (฿1,000 – ฿2,000) ซื้อได้ในเทิร์นของคุณ</p>
         </div>
         <button onclick="closeMarketModal()" class="w-8 h-8 rounded-full bg-slate-700 hover:bg-slate-600 text-white font-bold flex items-center justify-center">✕</button>
       </div>
@@ -850,7 +850,9 @@
 
     const TOTAL_TILES = 36;
     const STARTING_MONEY = 500;
-    const CHAR_PRICE = 300;
+    const CHAR_PRICE_MIN = 1000;
+    const CHAR_PRICE_MAX = 2000;
+    const CHAR_PRICE_STEP = 100;
 
     // ==========================================
     // สถานะฝั่งเครื่องผู้เล่น (LOCAL STATE)
@@ -965,6 +967,22 @@
       return CHARACTERS.filter(c => !owners[c.id]);
     }
 
+    // สุ่มราคาตัวละครทั้งหมดในช่วง ฿1,000 - ฿2,000 (ขั้นละ ฿100) สำหรับแต่ละตา
+    function generateRandomMarketPrices() {
+      const prices = {};
+      const steps = Math.floor((CHAR_PRICE_MAX - CHAR_PRICE_MIN) / CHAR_PRICE_STEP) + 1;
+      CHARACTERS.forEach(c => {
+        prices[c.id] = CHAR_PRICE_MIN + Math.floor(Math.random() * steps) * CHAR_PRICE_STEP;
+      });
+      return prices;
+    }
+
+    // ดึงราคาตัวละครในเทิร์นปัจจุบัน
+    function getCharMarketPrice(charId) {
+      const price = roomState?.marketPrices?.[charId];
+      return typeof price === 'number' ? price : 1500;
+    }
+
     function getCommittedDealPercent() {
       const helpers = roomState?.acceptedHelpers || {};
       return Object.values(helpers).reduce((sum, h) => sum + Number(h.percent || 0), 0);
@@ -976,6 +994,7 @@
         hostId: null,
         players: {},
         charOwners: {},
+        marketPrices: {},
         bannedIds: {},
         tiles: [],
         currentTurnIndex: 0,
@@ -1246,6 +1265,7 @@
           phase: 'playing',
           players: updatedPlayers,
           tiles,
+          marketPrices: generateRandomMarketPrices(),
           currentTurnIndex: 0,
           lastDice: '🎲',
           pendingEventTile: null,
@@ -1506,6 +1526,8 @@
       } else {
         const players = getPlayersArray();
         updates.currentTurnIndex = ((roomState.currentTurnIndex || 0) + 1) % players.length;
+        // สุ่มราคาตัวละครในตลาดใหม่ทุกครั้งที่ขึ้นตาถัดไป
+        updates.marketPrices = generateRandomMarketPrices();
       }
 
       try {
@@ -1527,7 +1549,9 @@
           pendingEventTile: null,
           acceptedHelpers: {},
           activeDeal: null,
-          currentTurnIndex: ((roomState.currentTurnIndex || 0) + 1) % players.length
+          currentTurnIndex: ((roomState.currentTurnIndex || 0) + 1) % players.length,
+          // สุ่มราคาตัวละครในตลาดใหม่เมื่อข้ามไปตาถัดไป
+          marketPrices: generateRandomMarketPrices()
         });
         showToast('ข้ามเทิร์นเรียบร้อยแล้ว', 'info');
       } catch (err) {
@@ -1555,6 +1579,7 @@
 
       try {
         let buyError = null;
+        let boughtPrice = 0;
         await runTransaction(roomRef, (room) => {
           if (!room || room.phase !== 'playing') return room;
           if (!room.charOwners) room.charOwners = {};
@@ -1562,14 +1587,18 @@
             buyError = 'การ์ดใบนี้มีคนซื้อไปแล้ว';
             return;
           }
+          const currentPrice = typeof room.marketPrices?.[charId] === 'number'
+            ? room.marketPrices[charId]
+            : 1500;
           const me = room.players?.[myPlayerId];
-          if (!me || (me.money || 0) < CHAR_PRICE) {
-            buyError = `เงินไม่พอ (ต้องใช้ ${formatMoney(CHAR_PRICE)})`;
+          if (!me || (me.money || 0) < currentPrice) {
+            buyError = `เงินไม่พอ (ตานี้ราคา ${formatMoney(currentPrice)})`;
             return;
           }
 
-          me.money -= CHAR_PRICE;
+          me.money -= currentPrice;
           room.charOwners[charId] = myPlayerId;
+          boughtPrice = currentPrice;
           return room;
         });
 
@@ -1577,7 +1606,7 @@
           showToast(buyError, 'warning');
         } else {
           const c = getChar(charId);
-          showToast(`ซื้อการ์ด ${c?.emoji} ${c?.name} สำเร็จ!`, 'success');
+          showToast(`ซื้อการ์ด ${c?.emoji} ${c?.name} ในราคา ${formatMoney(boughtPrice)} สำเร็จ!`, 'success');
           renderMarketModal();
         }
       } catch (err) {
@@ -1642,6 +1671,7 @@
               room.acceptedHelpers = {};
               room.activeDeal = null;
               room.currentTurnIndex = curIdx % remaining.length;
+              room.marketPrices = generateRandomMarketPrices();
             } else if (kickedIdx < curIdx) {
               room.currentTurnIndex = Math.max(0, curIdx - 1);
             } else {
@@ -2010,6 +2040,11 @@
 
       document.getElementById('market-count-badge').textContent = String(getMarketChars().length);
 
+      // อัปเดตราคาตลาดแบบเรียลไทม์หากผู้เล่นเปิดหน้าต่างตลาดค้างไว้
+      if (!document.getElementById('market-modal').classList.contains('hidden')) {
+        renderMarketModal();
+      }
+
       // 3) วาดช่องกระดาน 36 ช่องรอบนอก (ตาราง 10x10 แบบขอบสี่เหลี่ยมผืนผ้า)
       const boardGrid = document.getElementById('board-grid');
       boardGrid.querySelectorAll('.board-tile').forEach(el => el.remove());
@@ -2167,7 +2202,8 @@
               : `<button onclick="openDealOfferBox('${cid}', '${owner.id}')" ${activeDeal ? 'disabled' : ''} class="px-3 py-1.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 disabled:opacity-40 text-white text-xs font-bold">🤝 ดีล (${owner.name})</button>`;
           } else {
             allReady = false;
-            actionHtml = `<button onclick="buyCharacterFromMarket('${cid}')" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold">🛒 ซื้อ ฿${CHAR_PRICE}</button>`;
+            const marketPrice = getCharMarketPrice(cid);
+            actionHtml = `<button onclick="buyCharacterFromMarket('${cid}')" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold">🛒 ซื้อ ${formatMoney(marketPrice)}</button>`;
           }
 
           return `
@@ -2205,28 +2241,42 @@
       const marketChars = getMarketChars();
       const listEl = document.getElementById('market-cards-list');
       const me = getPlayerById(myPlayerId);
-      const canBuy = isMyTurn() && me && (me.money || 0) >= CHAR_PRICE;
 
       if (marketChars.length === 0) {
         listEl.innerHTML = `<div class="col-span-full text-center py-8 text-sm text-slate-400">ไม่มีการ์ดเหลือในตลาดแล้ว</div>`;
         return;
       }
 
-      listEl.innerHTML = marketChars.map(c => `
-        <div class="bg-slate-900/80 border border-slate-700 rounded-2xl p-3.5 flex flex-col justify-between gap-3">
-          <div class="flex items-center gap-3">
-            <div class="w-14 h-14 rounded-xl overflow-hidden border border-white/10 shrink-0">${c.svg}</div>
-            <div>
-              <div class="text-sm font-extrabold text-white flex items-center gap-1.5"><span class="text-xl leading-none">${c.emoji}</span> <span>${c.name}</span></div>
-              <div class="text-[11px] text-slate-400">${c.trait}</div>
+      listEl.innerHTML = marketChars.map(c => {
+        const price = getCharMarketPrice(c.id);
+        const canBuy = isMyTurn() && me && (me.money || 0) >= price;
+        let priceBadge = `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-bold">🟡 ราคากลาง</span>`;
+        if (price <= 1200) {
+          priceBadge = `<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">🟢 ตานี้ถูก!</span>`;
+        } else if (price >= 1800) {
+          priceBadge = `<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-bold">🔴 ตานี้แพง!</span>`;
+        }
+
+        return `
+          <div class="bg-slate-900/80 border border-slate-700 rounded-2xl p-3.5 flex flex-col justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="w-14 h-14 rounded-xl overflow-hidden border border-white/10 shrink-0">${c.svg}</div>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center justify-between gap-1">
+                  <div class="text-sm font-extrabold text-white flex items-center gap-1.5 truncate"><span class="text-xl leading-none">${c.emoji}</span> <span class="truncate">${c.name}</span></div>
+                  ${priceBadge}
+                </div>
+                <div class="text-[11px] text-slate-400 mt-0.5">${c.trait}</div>
+                <div class="text-sm font-extrabold text-amber-300 mt-1">ราคาตานี้: ${formatMoney(price)}</div>
+              </div>
             </div>
+            <button onclick="buyCharacterFromMarket('${c.id}')" ${canBuy ? '' : 'disabled'}
+              class="btn-game w-full py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-extrabold text-xs">
+              ${isMyTurn() ? `🛒 ซื้อการ์ด (${formatMoney(price)})` : 'ซื้อได้เฉพาะเทิร์นของคุณ'}
+            </button>
           </div>
-          <button onclick="buyCharacterFromMarket('${c.id}')" ${canBuy ? '' : 'disabled'}
-            class="btn-game w-full py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-extrabold text-xs">
-            ${isMyTurn() ? `🛒 ซื้อการ์ด (${formatMoney(CHAR_PRICE)})` : 'ซื้อได้เฉพาะเทิร์นของคุณ'}
-          </button>
-        </div>
-      `).join('');
+        `;
+      }).join('');
     }
 
     function renderGameOver() {
