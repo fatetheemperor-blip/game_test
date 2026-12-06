@@ -1,0 +1,1824 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Deal & Dice - เกมกระดานดีลตัวละคร (Online Multiplayer)</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Font: Kanit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * {
+      font-family: 'Kanit', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background: radial-gradient(circle at top, #1e293b 0%, #0b1120 100%);
+      color: #f8fafc;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ========================================== */
+    /* สไตล์การ์ดตัวละครสะสม (COLLECTIBLE CARDS)   */
+    /* ========================================== */
+    .role-card {
+      position: relative;
+      border-radius: 1.25rem;
+      padding: 2px;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, opacity 0.2s ease;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .role-card:hover:not(.card-disabled) {
+      transform: translateY(-5px) scale(1.02);
+    }
+
+    .role-card:active:not(.card-disabled) {
+      transform: translateY(-1px) scale(0.99);
+    }
+
+    .role-card-inner {
+      border-radius: 1.15rem;
+      overflow: hidden;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    .card-foil-shine::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        115deg,
+        transparent 20%,
+        rgba(255, 255, 255, 0.14) 45%,
+        rgba(255, 255, 255, 0.03) 55%,
+        transparent 75%
+      );
+      pointer-events: none;
+    }
+
+    .card-disabled {
+      cursor: not-allowed;
+      opacity: 0.78;
+    }
+
+    /* ========================================== */
+    /* โครงสร้างกระดาน 4x4 (MONOPOLY PERIMETER)   */
+    /* ========================================== */
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-rows: repeat(4, minmax(0, 1fr));
+      gap: 0.38rem;
+      aspect-ratio: 1 / 1;
+      width: 100%;
+      max-width: 580px;
+      margin: 0 auto;
+    }
+
+    @media (min-width: 640px) {
+      .board-grid {
+        gap: 0.55rem;
+      }
+    }
+
+    /* ตำแหน่งช่องทั้ง 12 ช่องตามเข็มนาฬิกา */
+    .tile-0  { grid-area: 1 / 1 / 2 / 2; }
+    .tile-1  { grid-area: 1 / 2 / 2 / 3; }
+    .tile-2  { grid-area: 1 / 3 / 2 / 4; }
+    .tile-3  { grid-area: 1 / 4 / 2 / 5; }
+    .tile-4  { grid-area: 2 / 4 / 3 / 5; }
+    .tile-5  { grid-area: 3 / 4 / 4 / 5; }
+    .tile-6  { grid-area: 4 / 4 / 5 / 5; }
+    .tile-7  { grid-area: 4 / 3 / 5 / 4; }
+    .tile-8  { grid-area: 4 / 2 / 5 / 3; }
+    .tile-9  { grid-area: 4 / 1 / 5 / 2; }
+    .tile-10 { grid-area: 3 / 1 / 4 / 2; }
+    .tile-11 { grid-area: 2 / 1 / 3 / 2; }
+
+    /* พื้นที่ตรงกลางกระดาน 2x2 */
+    .board-center {
+      grid-area: 2 / 2 / 4 / 4;
+    }
+
+    .tile-cleared {
+      opacity: 0.52;
+      filter: grayscale(40%);
+      border-color: #22c55e !important;
+      background: linear-gradient(135deg, rgba(20, 83, 45, 0.55), rgba(15, 23, 42, 0.9)) !important;
+    }
+
+    .tile-active {
+      box-shadow: 0 0 0 3px #facc15, 0 0 22px rgba(250, 204, 21, 0.55);
+      transform: scale(1.03);
+      z-index: 10;
+    }
+
+    @keyframes diceRoll {
+      0% { transform: rotate(0deg) scale(1); }
+      25% { transform: rotate(-18deg) scale(1.15); }
+      50% { transform: rotate(18deg) scale(0.95); }
+      75% { transform: rotate(-12deg) scale(1.1); }
+      100% { transform: rotate(0deg) scale(1); }
+    }
+
+    .rolling {
+      animation: diceRoll 0.3s infinite ease-in-out;
+    }
+
+    @keyframes tokenPop {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-4px); }
+    }
+
+    .token-current {
+      animation: tokenPop 1.2s infinite ease-in-out;
+      box-shadow: 0 0 0 2px #fff, 0 0 10px rgba(255, 255, 255, 0.85);
+    }
+
+    .btn-game {
+      transition: all 0.15s ease;
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
+    }
+    .btn-game:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.5);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.6);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="pb-10">
+
+  <!-- Toast แจ้งเตือนมุมบน -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[90%] max-w-sm pointer-events-none"></div>
+
+  <!-- แถบหัวเว็บถาวร + สถานะการเชื่อมต่อ Firebase -->
+  <header class="sticky top-0 z-30 bg-slate-900/90 backdrop-blur border-b border-slate-800 px-3 sm:px-5 py-2.5">
+    <div class="max-w-5xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="text-xl sm:text-2xl">🎲</span>
+        <div class="min-w-0">
+          <h1 class="font-extrabold text-sm sm:text-base leading-tight bg-gradient-to-r from-amber-300 via-orange-400 to-pink-400 bg-clip-text text-transparent truncate">
+            Deal & Dice Online
+          </h1>
+          <p class="text-[10px] sm:text-xs text-slate-400 truncate">ห้องกลาง: rooms/main</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- ป้ายสถานะเชื่อมต่อ Firebase -->
+        <div id="connection-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-[11px] font-medium text-slate-300">
+          <span id="connection-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          <span id="connection-text">กำลังเชื่อมต่อ...</span>
+        </div>
+        <!-- ปุ่มรีเซ็ตห้อง (แสดงเฉพาะ Host) -->
+        <button id="header-reset-btn" onclick="openResetConfirmModal()" class="hidden px-2.5 py-1 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 text-xs font-semibold transition">
+          🔄 รีเซ็ตห้อง
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ========================================== -->
+  <!-- 0. หน้าจอถูกเตะออกจากห้อง (BANNED SCREEN)  -->
+  <!-- ========================================== -->
+  <section id="banned-screen" class="hidden max-w-md mx-auto px-4 pt-16 text-center">
+    <div class="bg-slate-800/90 border border-rose-500/50 rounded-3xl p-8 shadow-2xl">
+      <div class="text-6xl mb-4">🚫</div>
+      <h2 class="text-2xl font-extrabold text-rose-400 mb-2">คุณถูกเชิญออกจากห้องแล้ว</h2>
+      <p class="text-sm text-slate-300 leading-relaxed mb-6">
+        หัวหน้าห้อง (Host) ได้นำคุณออกจากเกมรอบนี้ และคืนตัวละครของคุณกลับเข้าสู่ตลาดแล้ว
+      </p>
+      <div class="text-xs text-slate-400 bg-slate-900/70 rounded-2xl p-3 border border-slate-700">
+        หากหัวหน้าห้องกด "รีเซ็ตห้อง" เริ่มรอบใหม่ คุณจะสามารถกลับเข้ามาเล่นได้อีกครั้ง
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================== -->
+  <!-- 1. หน้าล็อบบี้เข้าห้องและเลือกการ์ด (LOBBY) -->
+  <!-- ========================================== -->
+  <section id="lobby-screen" class="max-w-4xl mx-auto px-3 sm:px-5 pt-4 pb-12">
+    <!-- กล่องกรอกชื่อเล่น + รายชื่อคนในห้อง -->
+    <div class="bg-slate-800/80 backdrop-blur border border-slate-700/90 rounded-3xl p-4 sm:p-5 mb-4 shadow-2xl">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <div>
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-xs font-medium mb-1">
+            🌐 Online Multiplayer • 6 Role Cards
+          </div>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-white">เข้าห้องและเลือกการ์ดตัวละคร</h2>
+          <p class="text-xs sm:text-sm text-slate-400">ตั้งชื่อเล่นแล้วแตะการ์ดที่ยังว่างเพื่อเข้าร่วมห้อง (ผู้เล่นคนแรกเป็น Host 👑)</p>
+        </div>
+
+        <!-- ช่องตั้งชื่อเล่นของตัวเอง -->
+        <div class="bg-slate-900/80 p-2.5 rounded-2xl border border-slate-700 w-full sm:w-64">
+          <label for="nickname-input" class="block text-[11px] text-slate-400 mb-1">ชื่อเล่นของคุณ</label>
+          <input id="nickname-input" type="text" maxlength="16" placeholder="พิมพ์ชื่อเล่น..."
+            class="w-full bg-slate-800 text-white text-sm font-semibold px-3 py-2 rounded-xl border border-slate-600 focus:outline-none focus:border-amber-400"
+            oninput="handleNicknameInput(this.value)">
+        </div>
+      </div>
+
+      <!-- รายชื่อผู้เล่นที่อยู่ในห้องตอนนี้ -->
+      <div class="border-t border-slate-700/70 pt-3.5">
+        <div class="flex items-center justify-between mb-2.5">
+          <span class="text-xs font-bold text-slate-300">👥 ผู้เล่นในห้อง (<span id="lobby-player-count">0</span>/6)</span>
+          <span id="lobby-my-status" class="text-xs text-amber-300 font-medium">ยังไม่ได้เลือกการ์ด</span>
+        </div>
+        <div id="lobby-players-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+          <!-- สร้างด้วย JS -->
+        </div>
+      </div>
+    </div>
+
+    <!-- กริดการ์ดตัวละครสะสมทั้ง 6 ใบ -->
+    <div id="lobby-characters-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 mb-5">
+      <!-- สร้างด้วย JS -->
+    </div>
+
+    <!-- พรีวิวการ์ดที่เหลือเข้าตลาดตัวละคร -->
+    <div class="bg-slate-800/70 border border-dashed border-amber-400/40 rounded-3xl p-4 mb-5">
+      <div class="flex items-center justify-between gap-2 mb-2">
+        <div class="flex items-center gap-2 text-amber-300 font-bold text-sm">
+          <span>🛒</span> การ์ดที่เหลือจะเข้าสู่ "ตลาดตัวละคร" (ซื้อเพิ่มในเกมได้ ฿300)
+        </div>
+        <span id="lobby-market-count" class="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-semibold">6 ใบ</span>
+      </div>
+      <div id="lobby-market-preview" class="flex flex-wrap gap-2">
+        <!-- สร้างด้วย JS -->
+      </div>
+    </div>
+
+    <!-- ปุ่มเริ่มเกม (เฉพาะ Host) หรือข้อความรอ Host -->
+    <div id="host-start-area">
+      <button id="start-game-btn" onclick="startGame()" disabled class="hidden btn-game w-full py-4 rounded-2xl font-extrabold text-base sm:text-lg bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 text-white disabled:opacity-40 disabled:cursor-not-allowed">
+        🚀 เริ่มเกมเลย!
+      </button>
+      <div id="waiting-host-banner" class="hidden w-full py-4 px-4 rounded-2xl bg-slate-800/80 border border-slate-700 text-center text-sm text-slate-300 font-medium">
+        ⏳ กำลังรอหัวหน้าห้อง (Host) กดเริ่มเกม...
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================== -->
+  <!-- 2. หน้ากระดานเกม (GAME SCREEN)             -->
+  <!-- ========================================== -->
+  <section id="game-screen" class="hidden max-w-5xl mx-auto px-3 sm:px-4 pt-3 pb-10">
+    <!-- แถบ HUD ข้อมูลผู้เล่นทุกคน (พร้อมปุ่มเตะสำหรับ Host) -->
+    <div id="players-status-bar" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 mb-4">
+      <!-- สร้างด้วย JS -->
+    </div>
+
+    <!-- เลย์เอาต์หลัก: กระดาน 4x4 + บันทึกเหตุการณ์ -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <!-- กระดาน 4x4 -->
+      <div class="lg:col-span-8">
+        <div id="board-grid" class="board-grid">
+          <!-- ช่อง 0 - 11 สร้างด้วย JS -->
+
+          <!-- พื้นที่ตรงกลางกระดาน 2x2 -->
+          <div class="board-center bg-slate-900/95 border-2 border-slate-700/80 rounded-2xl sm:rounded-3xl p-2 sm:p-3.5 flex flex-col items-center justify-between text-center shadow-inner relative overflow-hidden">
+            <!-- แถบความคืบหน้าอีเวนต์ -->
+            <div class="w-full">
+              <div class="flex items-center justify-between text-[10px] sm:text-xs text-slate-400 mb-1">
+                <span>อีเวนต์ที่เคลียร์แล้ว</span>
+                <span id="progress-text" class="font-bold text-emerald-400">0 / 11</span>
+              </div>
+              <div class="w-full h-1.5 sm:h-2 bg-slate-800 rounded-full overflow-hidden">
+                <div id="progress-bar" class="h-full bg-gradient-to-r from-emerald-400 to-teal-400 transition-all duration-500" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <!-- เทิร์นปัจจุบัน + ลูกเต๋า -->
+            <div class="my-1 flex flex-col items-center">
+              <div id="current-turn-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 sm:py-1 rounded-full bg-slate-800 border border-amber-400/50 text-[11px] sm:text-xs font-bold text-amber-300 mb-1.5">
+                <!-- สร้างด้วย JS -->
+              </div>
+
+              <div id="dice-box" class="w-11 h-11 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-white to-slate-200 text-slate-900 font-extrabold text-xl sm:text-3xl flex items-center justify-center shadow-lg border-2 border-slate-300 select-none">
+                🎲
+              </div>
+            </div>
+
+            <!-- ปุ่มทอยลูกเต๋า + ปุ่มตลาด -->
+            <div class="w-full flex flex-col gap-1.5">
+              <button id="roll-dice-btn" onclick="rollDice()" disabled class="btn-game w-full py-1.5 sm:py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 hover:brightness-110 text-white font-bold text-xs sm:text-sm disabled:opacity-40 disabled:cursor-not-allowed">
+                🎲 ทอยลูกเต๋า
+              </button>
+              <button id="open-market-btn" onclick="openMarketModal()" class="btn-game w-full py-1 sm:py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-400/40 text-amber-300 font-semibold text-[11px] sm:text-xs flex items-center justify-center gap-1.5">
+                <span>🛒</span> ตลาดตัวละคร
+                <span id="market-count-badge" class="bg-amber-400 text-slate-950 px-1.5 rounded-full text-[10px] font-extrabold">0</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- บันทึกเหตุการณ์เรียลไทม์ -->
+      <div class="lg:col-span-4 bg-slate-800/80 border border-slate-700 rounded-3xl p-4 shadow-xl">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-bold text-sm text-slate-200 flex items-center gap-2">
+            <span>📜</span> บันทึกเหตุการณ์
+          </h3>
+          <span class="text-[11px] text-emerald-400 font-medium">● เรียลไทม์</span>
+        </div>
+        <div id="activity-log" class="space-y-2 max-h-60 lg:max-h-[460px] overflow-y-auto pr-1 text-xs">
+          <!-- สร้างด้วย JS -->
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================== -->
+  <!-- 3. หน้าต่างอีเวนต์และเสนอดีล (EVENT MODAL) -->
+  <!-- ========================================== -->
+  <div id="event-modal" class="hidden fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-slate-800 border border-slate-600 rounded-3xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl p-5">
+      <div class="flex items-start justify-between gap-3 mb-3">
+        <div>
+          <span class="inline-block px-2.5 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-xs font-medium mb-1">
+            📍 ช่องที่ <span id="modal-tile-num">1</span>
+          </span>
+          <h2 id="modal-event-title" class="text-xl font-extrabold text-white">ชื่ออีเวนต์</h2>
+        </div>
+        <div class="text-right shrink-0 bg-emerald-500/15 border border-emerald-400/30 px-3 py-1.5 rounded-2xl">
+          <div class="text-[10px] text-emerald-300">เงินรางวัล</div>
+          <div id="modal-event-reward" class="text-lg font-extrabold text-emerald-400">฿400</div>
+        </div>
+      </div>
+
+      <p id="modal-event-desc" class="text-sm text-slate-300 mb-4 bg-slate-900/60 p-3 rounded-2xl border border-slate-700/60">
+        รายละเอียดอีเวนต์
+      </p>
+
+      <!-- รายชื่อการ์ดตัวละครที่ต้องใช้ -->
+      <div class="mb-4">
+        <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
+          ตัวละครที่ต้องใช้ผ่านอีเวนต์นี้
+        </h3>
+        <div id="modal-requirements-list" class="space-y-3">
+          <!-- สร้างด้วย JS -->
+        </div>
+      </div>
+
+      <!-- สรุปการแบ่งเงินรางวัล -->
+      <div id="modal-payout-summary" class="bg-slate-900/80 border border-slate-700 rounded-2xl p-3 mb-4 text-xs space-y-1">
+        <!-- สร้างด้วย JS -->
+      </div>
+
+      <!-- ปุ่มดำเนินการ -->
+      <div class="flex flex-col sm:flex-row gap-2.5">
+        <button id="complete-event-btn" onclick="completeCurrentEvent()" disabled class="btn-game flex-1 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-bold text-sm disabled:opacity-40 disabled:cursor-not-allowed">
+          ✅ เคลียร์อีเวนต์ & รับรางวัล
+        </button>
+        <button onclick="skipCurrentEvent()" class="btn-game px-4 py-3 rounded-2xl bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold text-sm">
+          ข้ามอีเวนต์
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- 4. หน้าต่างรับข้อเสนอดีล (INCOMING DEAL)   -->
+  <!-- ========================================== -->
+  <div id="deal-offer-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-800 border-2 border-amber-400 rounded-3xl w-full max-w-md shadow-2xl p-5 text-center">
+      <div class="text-4xl mb-2">🤝</div>
+      <h2 class="text-xl font-extrabold text-amber-300 mb-1">มีข้อเสนอดีลเข้ามา!</h2>
+      <p id="deal-offer-subtitle" class="text-sm text-slate-300 mb-4"></p>
+
+      <div id="deal-offer-details" class="bg-slate-900/80 border border-slate-700 rounded-2xl p-4 mb-5 text-left space-y-2 text-sm">
+        <!-- สร้างด้วย JS -->
+      </div>
+
+      <div class="flex gap-3">
+        <button onclick="respondIncomingDeal('accepted')" class="btn-game flex-1 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-extrabold text-sm">
+          ✅ ตกลง
+        </button>
+        <button onclick="respondIncomingDeal('rejected')" class="btn-game flex-1 py-3 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-sm">
+          ✕ ปฏิเสธ
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- 5. หน้าต่างตลาดตัวละคร (MARKET MODAL)      -->
+  <!-- ========================================== -->
+  <div id="market-modal" class="hidden fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-slate-800 border border-slate-600 rounded-3xl w-full max-w-2xl max-h-[88vh] overflow-y-auto shadow-2xl p-5">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h2 class="text-xl font-extrabold text-amber-400 flex items-center gap-2">
+            <span>🛒</span> ตลาดการ์ดตัวละคร
+          </h2>
+          <p class="text-xs text-slate-400">ซื้อการ์ดที่ยังว่างอยู่เก็บไว้เป็นของตัวเองได้ในเทิร์นของคุณ (฿300)</p>
+        </div>
+        <button onclick="closeMarketModal()" class="w-9 h-9 rounded-full bg-slate-700 hover:bg-slate-600 text-white font-bold flex items-center justify-center">✕</button>
+      </div>
+
+      <div id="market-player-info" class="bg-slate-900/70 border border-slate-700 rounded-2xl p-3 mb-4 flex items-center justify-between text-sm">
+        <!-- สร้างด้วย JS -->
+      </div>
+
+      <div id="market-characters-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <!-- สร้างด้วย JS -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- 6. หน้าต่างยืนยันรีเซ็ตห้อง (CONFIRM)      -->
+  <!-- ========================================== -->
+  <div id="reset-confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-800 border border-rose-500/50 rounded-3xl w-full max-w-sm p-5 text-center shadow-2xl">
+      <div class="text-4xl mb-2">⚠️</div>
+      <h3 class="text-lg font-extrabold text-white mb-1">ยืนยันรีเซ็ตห้อง?</h3>
+      <p class="text-xs text-slate-300 mb-5">ข้อมูลผู้เล่นทุกคน กระดาน และรายชื่อที่ถูกเตะจะถูกล้างทั้งหมดเพื่อเริ่มรอบใหม่</p>
+      <div class="flex gap-2.5">
+        <button onclick="closeResetConfirmModal()" class="flex-1 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold text-sm">ยกเลิก</button>
+        <button onclick="confirmResetRoom()" class="btn-game flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm">รีเซ็ตเลย</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- 7. หน้าจอจบเกม (GAME OVER / LEADERBOARD)   -->
+  <!-- ========================================== -->
+  <section id="gameover-screen" class="hidden max-w-xl mx-auto px-4 pt-8 pb-12">
+    <div class="bg-slate-800/90 border border-amber-400/40 rounded-3xl p-6 text-center shadow-2xl">
+      <div class="text-5xl mb-2">🏆</div>
+      <h1 class="text-2xl sm:text-3xl font-extrabold text-amber-300 mb-1">เคลียร์อีเวนต์ครบทั้ง 11 ช่อง!</h1>
+      <p class="text-sm text-slate-400 mb-6">สรุปอันดับผู้ชนะเรียงตามจำนวนเงินสะสม</p>
+
+      <div id="leaderboard-list" class="space-y-3 mb-6 text-left">
+        <!-- สร้างด้วย JS -->
+      </div>
+
+      <button id="gameover-reset-btn" onclick="confirmResetRoom()" class="hidden btn-game w-full py-3.5 rounded-2xl bg-gradient-to-r from-indigo-500 to-purple-500 text-white font-bold text-base">
+        🔄 รีเซ็ตห้อง & เล่นใหม่อีกครั้ง (Host)
+      </button>
+      <p id="gameover-wait-text" class="hidden text-xs text-slate-400 mt-2">รอหัวหน้าห้องกดเริ่มรอบใหม่...</p>
+    </div>
+  </section>
+
+  <!-- ========================================== -->
+  <!-- FIREBASE + GAME LOGIC (ES MODULE)          -->
+  <!-- ========================================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, onValue, set, update, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    // การตั้งค่า Firebase Realtime Database
+    const firebaseConfig = {
+      apiKey: "AIzaSyAQfdLWIHn9V-uFR9-9Ztpw5GHmlcWcTSY",
+      authDomain: "gamenewyear.firebaseapp.com",
+      databaseURL: "https://gamenewyear-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "gamenewyear",
+      storageBucket: "gamenewyear.firebasestorage.app",
+      messagingSenderId: "826687129862",
+      appId: "1:826687129862:web:c7fbfba82a7e4a5fc8b687"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    const roomRef = ref(db, "rooms/main");
+    const connectedRef = ref(db, ".info/connected");
+
+    // ==========================================
+    // ข้อมูลการ์ดตัวละคร 6 บทบาท (SVG ILLUSTRATIONS)
+    // ==========================================
+    const CHARACTERS = [
+      {
+        id: 'engineer',
+        name: 'วิศวกร',
+        roleEn: 'ENGINEER',
+        emoji: '🛠️',
+        trait: 'ผู้เชี่ยวชาญโครงสร้างและระบบจักรกล',
+        price: 300,
+        color: '#06b6d4',
+        borderGradient: 'linear-gradient(135deg, #38bdf8, #0284c7, #67e8f9)',
+        cardBg: 'linear-gradient(180deg, #0f2942 0%, #0a1929 100%)',
+        badgeBg: 'bg-cyan-500/20',
+        badgeBorder: 'border-cyan-400/60',
+        textAccent: 'text-cyan-300',
+        svg: `
+          <svg viewBox="0 0 120 120" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+            <defs><radialGradient id="bg-eng" cx="50%" cy="40%" r="65%"><stop offset="0%" stop-color="#0284c7"/><stop offset="100%" stop-color="#082f49"/></radialGradient></defs>
+            <rect width="120" height="120" fill="url(#bg-eng)"/>
+            <circle cx="96" cy="28" r="14" fill="none" stroke="#38bdf8" stroke-width="4" stroke-dasharray="5 3" opacity="0.45"/>
+            <path d="M26 120 C26 90 40 82 60 82 C80 82 94 90 94 120 Z" fill="#0369a1"/>
+            <path d="M44 84 L60 102 L76 84 L76 120 L44 120 Z" fill="#0ea5e9"/>
+            <rect x="52" y="72" width="16" height="14" rx="5" fill="#fed7aa"/>
+            <circle cx="60" cy="56" r="22" fill="#ffedd5"/>
+            <circle cx="52" cy="56" r="2.8" fill="#0f172a"/><circle cx="68" cy="56" r="2.8" fill="#0f172a"/>
+            <path d="M53 65 Q60 71 67 65" fill="none" stroke="#9a3412" stroke-width="2.5" stroke-linecap="round"/>
+            <rect x="42" y="45" width="16" height="8" rx="3" fill="#38bdf8" opacity="0.55" stroke="#e0f2fe" stroke-width="1.5"/>
+            <rect x="62" y="45" width="16" height="8" rx="3" fill="#38bdf8" opacity="0.55" stroke="#e0f2fe" stroke-width="1.5"/>
+            <path d="M35 45 C35 25 85 25 85 45 Z" fill="#facc15"/>
+            <rect x="31" y="42" width="58" height="6" rx="3" fill="#eab308"/>
+            <path d="M90 88 L104 74" stroke="#cbd5e1" stroke-width="6" stroke-linecap="round"/>
+            <circle cx="105" cy="73" r="6" fill="#e2e8f0"/><circle cx="107" cy="71" r="2.5" fill="#082f49"/>
+          </svg>`
+      },
+      {
+        id: 'banker',
+        name: 'นายธนาคาร',
+        roleEn: 'BANKER',
+        emoji: '💰',
+        trait: 'จ้าวแห่งการเงินและการลงทุนระยะยาว',
+        price: 300,
+        color: '#f59e0b',
+        borderGradient: 'linear-gradient(135deg, #fde047, #d97706, #fef08a)',
+        cardBg: 'linear-gradient(180deg, #3b2606 0%, #1c1204 100%)',
+        badgeBg: 'bg-amber-500/20',
+        badgeBorder: 'border-amber-400/60',
+        textAccent: 'text-amber-300',
+        svg: `
+          <svg viewBox="0 0 120 120" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+            <defs><radialGradient id="bg-bnk" cx="50%" cy="40%" r="65%"><stop offset="0%" stop-color="#b45309"/><stop offset="100%" stop-color="#291503"/></radialGradient></defs>
+            <rect width="120" height="120" fill="url(#bg-bnk)"/>
+            <circle cx="24" cy="30" r="10" fill="#fbbf24" opacity="0.45"/>
+            <path d="M24 120 C24 90 40 82 60 82 C80 82 96 90 96 120 Z" fill="#1e293b"/>
+            <polygon points="48,83 60,108 72,83" fill="#f8fafc"/>
+            <polygon points="57,86 63,86 62,106 60,110 58,106" fill="#f59e0b"/>
+            <rect x="52" y="72" width="16" height="14" rx="5" fill="#fed7aa"/>
+            <circle cx="60" cy="57" r="21" fill="#ffedd5"/>
+            <path d="M49 66 Q55 62 60 65 Q65 62 71 66 Q65 70 60 67 Q55 70 49 66 Z" fill="#475569"/>
+            <circle cx="52" cy="55" r="2.6" fill="#0f172a"/><circle cx="68" cy="55" r="2.6" fill="#0f172a"/>
+            <circle cx="68" cy="55" r="7" fill="#fef08a" fill-opacity="0.25" stroke="#fbbf24" stroke-width="2"/>
+            <rect x="34" y="36" width="52" height="6" rx="3" fill="#0f172a"/>
+            <rect x="42" y="14" width="36" height="24" rx="4" fill="#1e293b"/>
+            <rect x="42" y="31" width="36" height="5" fill="#f59e0b"/>
+          </svg>`
+      },
+      {
+        id: 'detective',
+        name: 'นักสืบ',
+        roleEn: 'DETECTIVE',
+        emoji: '🔍',
+        trait: 'สายตาเฉียบคม แกะรอยทุกปริศนา',
+        price: 300,
+        color: '#a855f7',
+        borderGradient: 'linear-gradient(135deg, #c084fc, #6366f1, #e879f9)',
+        cardBg: 'linear-gradient(180deg, #271547 0%, #120924 100%)',
+        badgeBg: 'bg-purple-500/20',
+        badgeBorder: 'border-purple-400/60',
+        textAccent: 'text-purple-300',
+        svg: `
+          <svg viewBox="0 0 120 120" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+            <defs><radialGradient id="bg-det" cx="50%" cy="40%" r="65%"><stop offset="0%" stop-color="#6d28d9"/><stop offset="100%" stop-color="#1e1b4b"/></radialGradient></defs>
+            <rect width="120" height="120" fill="url(#bg-det)"/>
+            <path d="M24 120 C24 88 40 80 60 80 C80 80 96 88 96 120 Z" fill="#4c1d95"/>
+            <path d="M38 82 L54 104 L60 94 L66 104 L82 82" fill="#7c3aed"/>
+            <rect x="52" y="72" width="16" height="14" rx="5" fill="#fed7aa"/>
+            <circle cx="60" cy="57" r="21" fill="#ffedd5"/>
+            <circle cx="52" cy="57" r="2.6" fill="#0f172a"/><circle cx="68" cy="57" r="2.6" fill="#0f172a"/>
+            <line x1="47" y1="51" x2="56" y2="53" stroke="#312e81" stroke-width="2.2" stroke-linecap="round"/>
+            <line x1="73" y1="51" x2="64" y2="53" stroke="#312e81" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M55 66 Q60 68 66 65" fill="none" stroke="#7c2d12" stroke-width="2" stroke-linecap="round"/>
+            <ellipse cx="60" cy="40" rx="31" ry="6" fill="#312e81"/>
+            <path d="M40 39 C42 20 78 20 80 39 Z" fill="#4338ca"/>
+            <rect x="41" y="34" width="38" height="4" fill="#c084fc"/>
+            <line x1="89" y1="90" x2="103" y2="104" stroke="#cbd5e1" stroke-width="5" stroke-linecap="round"/>
+            <circle cx="83" cy="83" r="10" fill="#e0e7ff" fill-opacity="0.35" stroke="#e2e8f0" stroke-width="3"/>
+          </svg>`
+      },
+      {
+        id: 'medic',
+        name: 'หมอ',
+        roleEn: 'DOCTOR',
+        emoji: '🩺',
+        trait: 'ผู้พิทักษ์ชีวิตและกู้วิกฤตฉุกเฉิน',
+        price: 300,
+        color: '#10b981',
+        borderGradient: 'linear-gradient(135deg, #34d399, #0d9488, #6ee7b7)',
+        cardBg: 'linear-gradient(180deg, #09332b 0%, #041a16 100%)',
+        badgeBg: 'bg-emerald-500/20',
+        badgeBorder: 'border-emerald-400/60',
+        textAccent: 'text-emerald-300',
+        svg: `
+          <svg viewBox="0 0 120 120" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+            <defs><radialGradient id="bg-med" cx="50%" cy="40%" r="65%"><stop offset="0%" stop-color="#059669"/><stop offset="100%" stop-color="#064e3b"/></radialGradient></defs>
+            <rect width="120" height="120" fill="url(#bg-med)"/>
+            <path d="M24 120 C24 88 40 82 60 82 C80 82 96 88 96 120 Z" fill="#f8fafc"/>
+            <polygon points="50,82 60,104 70,82" fill="#14b8a6"/>
+            <path d="M44 84 C44 102 76 102 76 84" fill="none" stroke="#334155" stroke-width="3.5" stroke-linecap="round"/>
+            <circle cx="76" cy="96" r="5" fill="#94a3b8" stroke="#334155" stroke-width="2"/>
+            <rect x="52" y="72" width="16" height="14" rx="5" fill="#fed7aa"/>
+            <circle cx="60" cy="56" r="21" fill="#ffedd5"/>
+            <path d="M39 52 C39 30 81 30 81 52 C74 42 46 42 39 52 Z" fill="#1e293b"/>
+            <circle cx="60" cy="37" r="7" fill="#f8fafc" stroke="#10b981" stroke-width="2"/>
+            <rect x="58.5" y="33.5" width="3" height="7" fill="#ef4444"/><rect x="56.5" y="35.5" width="7" height="3" fill="#ef4444"/>
+            <circle cx="52" cy="56" r="2.6" fill="#0f172a"/><circle cx="68" cy="56" r="2.6" fill="#0f172a"/>
+            <path d="M53 65 Q60 70 67 65" fill="none" stroke="#9a3412" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>`
+      },
+      {
+        id: 'diplomat',
+        name: 'นักเจรจา',
+        roleEn: 'NEGOTIATOR',
+        emoji: '🤝',
+        trait: 'วาทศิลป์เป็นเลิศ ปิดทุกดีลสำคัญ',
+        price: 300,
+        color: '#f43f5e',
+        borderGradient: 'linear-gradient(135deg, #fb7185, #e11d48, #fda4af)',
+        cardBg: 'linear-gradient(180deg, #3f1021 0%, #1f0710 100%)',
+        badgeBg: 'bg-rose-500/20',
+        badgeBorder: 'border-rose-400/60',
+        textAccent: 'text-rose-300',
+        svg: `
+          <svg viewBox="0 0 120 120" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+            <defs><radialGradient id="bg-dip" cx="50%" cy="40%" r="65%"><stop offset="0%" stop-color="#be123c"/><stop offset="100%" stop-color="#4c0519"/></radialGradient></defs>
+            <rect width="120" height="120" fill="url(#bg-dip)"/>
+            <path d="M24 120 C24 88 40 82 60 82 C80 82 96 88 96 120 Z" fill="#881337"/>
+            <polygon points="48,82 60,104 72,82" fill="#fff1f2"/>
+            <path d="M55 88 L65 88 L60 97 Z" fill="#fb7185"/>
+            <rect x="52" y="72" width="16" height="14" rx="5" fill="#fed7aa"/>
+            <circle cx="60" cy="56" r="21" fill="#ffedd5"/>
+            <path d="M38 56 C36 28 84 28 82 56 C78 40 42 40 38 56 Z" fill="#27272a"/>
+            <circle cx="52" cy="56" r="2.6" fill="#0f172a"/><circle cx="68" cy="56" r="2.6" fill="#0f172a"/>
+            <path d="M52 65 Q60 72 68 65" fill="none" stroke="#be123c" stroke-width="2.4" stroke-linecap="round"/>
+            <circle cx="77" cy="98" r="5" fill="#f43f5e"/><circle cx="77" cy="98" r="2.2" fill="#ffe4e6"/>
+          </svg>`
+      },
+      {
+        id: 'explorer',
+        name: 'นักผจญภัย',
+        roleEn: 'ADVENTURER',
+        emoji: '🧭',
+        trait: 'กล้าลุยทุกพื้นที่ ค้นพบเส้นทางใหม่',
+        price: 300,
+        color: '#f97316',
+        borderGradient: 'linear-gradient(135deg, #fb923c, #ea580c, #fdba74)',
+        cardBg: 'linear-gradient(180deg, #3d1d07 0%, #1c0d03 100%)',
+        badgeBg: 'bg-orange-500/20',
+        badgeBorder: 'border-orange-400/60',
+        textAccent: 'text-orange-300',
+        svg: `
+          <svg viewBox="0 0 120 120" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+            <defs><radialGradient id="bg-exp" cx="50%" cy="40%" r="65%"><stop offset="0%" stop-color="#c2410c"/><stop offset="100%" stop-color="#431407"/></radialGradient></defs>
+            <rect width="120" height="120" fill="url(#bg-exp)"/>
+            <path d="M24 120 C24 88 40 82 60 82 C80 82 96 88 96 120 Z" fill="#9a3412"/>
+            <path d="M44 82 Q60 95 76 82 L72 96 Q60 104 48 96 Z" fill="#f97316"/>
+            <rect x="52" y="72" width="16" height="14" rx="5" fill="#fed7aa"/>
+            <circle cx="60" cy="57" r="21" fill="#ffedd5"/>
+            <circle cx="52" cy="57" r="2.6" fill="#0f172a"/><circle cx="68" cy="57" r="2.6" fill="#0f172a"/>
+            <path d="M53 66 Q60 72 67 65" fill="none" stroke="#9a3412" stroke-width="2.4" stroke-linecap="round"/>
+            <ellipse cx="60" cy="40" rx="34" ry="7" fill="#78350f"/>
+            <path d="M40 39 C42 22 78 22 80 39 Z" fill="#b45309"/>
+            <rect x="41" y="34" width="38" height="4" fill="#fbbf24"/>
+          </svg>`
+      }
+    ];
+
+    const EVENT_TEMPLATES = [
+      { title: 'กู้ระบบเซิร์ฟเวอร์เมือง', desc: 'ระบบไฟและเครือข่ายกลางล่ม ต้องเร่งซ่อมแซมก่อนเมืองเป็นอัมพาต' },
+      { title: 'ดีลควบรวมกิจการยักษ์', desc: 'เจรจาต่อรองสัญญาพันล้านและตรวจสอบความคุ้มค่าทางการเงิน' },
+      { title: 'ไขคดีข้อมูลรั่วไหล', desc: 'แกะรอยคนร้ายที่ขโมยข้อมูลลับจากบริษัทเทคโนโลยี' },
+      { title: 'ภารกิจกู้ภัยฉุกเฉิน', desc: 'ช่วยเหลือผู้ประสบภัยและวางแผนโครงสร้างชั่วคราวอย่างเร่งด่วน' },
+      { title: 'สร้างสะพานอัจฉริยะ', desc: 'ออกแบบโครงสร้างและระดมทุนเพื่อเชื่อมต่อสองฝั่งแม่น้ำ' },
+      { title: 'สำรวจเหมืองแร่หายาก', desc: 'บุกเบิกเส้นทางใหม่และตรวจสอบความปลอดภัยของอุโมงค์' },
+      { title: 'เปิดตัวสตาร์ทอัพยูนิคอร์น', desc: 'นำเสนอแผนธุรกิจและปิดดีลกับกลุ่มทุนระดับโลก' },
+      { title: 'คลินิกเคลื่อนที่ฉุกเฉิน', desc: 'จัดตั้งหน่วยแพทย์สนามพร้อมบริหารงบประมาณเวชภัณฑ์' },
+      { title: 'ตรวจสอบบัญชีลับ', desc: 'สืบสวนเส้นทางการเงินที่ผิดปกติและเจรจาขอความร่วมมือ' },
+      { title: 'ประมูลงานศิลปะหายาก', desc: 'ตรวจสอบของแท้และวางกลยุทธ์ประมูลให้ชนะคู่แข่ง' },
+      { title: 'โครงการเมืองพลังงานสะอาด', desc: 'ติดตั้งโครงข่ายโซลาร์เซลล์และเจรจาสิทธิ์การใช้พื้นที่' },
+      { title: 'ตามหาขุมทรัพย์โบราณ', desc: 'ถอดรหัสแผนที่ลับและเดินทางข้ามหุบเขาเพื่อนำสมบัติกลับเมือง' }
+    ];
+
+    const STARTING_MONEY = 500;
+    const START_PASS_BONUS = 200;
+    const CHAR_PRICE = 300;
+
+    // ==========================================
+    // ข้อมูลผู้เล่นประจำเครื่อง (LOCAL STORAGE)
+    // ==========================================
+    let myPlayerId = localStorage.getItem('deal_dice_player_id');
+    if (!myPlayerId) {
+      myPlayerId = 'p_' + Math.random().toString(36).substring(2, 10) + Date.now().toString(36).slice(-4);
+      localStorage.setItem('deal_dice_player_id', myPlayerId);
+    }
+
+    let myNickname = localStorage.getItem('deal_dice_nickname') || ('ผู้เล่น_' + myPlayerId.slice(-3).toUpperCase());
+    document.getElementById('nickname-input').value = myNickname;
+
+    let roomState = null;
+    let isLocalRolling = false;
+    // เก็บค่า slider ชั่วคราวในเครื่องเวลาเสนอดีล
+    let draftSplitPercents = {};
+
+    // ==========================================
+    // ฟังก์ชันช่วยเหลือ (UTILITIES)
+    // ==========================================
+    function formatMoney(n) {
+      return '฿' + Number(n || 0).toLocaleString('th-TH');
+    }
+
+    function getChar(charId) {
+      return CHARACTERS.find(c => c.id === charId);
+    }
+
+    function getPlayersArray(stateObj = roomState) {
+      if (!stateObj || !stateObj.players) return [];
+      return Object.values(stateObj.players).sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
+    }
+
+    function getCharOwnerPlayer(charId, stateObj = roomState) {
+      if (!stateObj || !stateObj.charOwners || !stateObj.charOwners[charId]) return null;
+      const ownerId = stateObj.charOwners[charId];
+      return stateObj.players?.[ownerId] || null;
+    }
+
+    function getOwnedCharsOfPlayer(playerId, stateObj = roomState) {
+      if (!stateObj || !stateObj.charOwners) return [];
+      return Object.entries(stateObj.charOwners)
+        .filter(([, ownerId]) => ownerId === playerId)
+        .map(([cid]) => cid);
+    }
+
+    function isHost() {
+      return roomState && roomState.hostId === myPlayerId;
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        info: 'bg-slate-800 border-indigo-400 text-white',
+        success: 'bg-emerald-900/95 border-emerald-400 text-emerald-100',
+        warning: 'bg-amber-900/95 border-amber-400 text-amber-100',
+        error: 'bg-rose-900/95 border-rose-400 text-rose-100'
+      };
+      toast.className = `px-4 py-2.5 rounded-2xl border shadow-xl text-sm font-medium text-center transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-10px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 2600);
+    }
+
+    function buildNewLogList(text) {
+      const time = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const prev = Array.isArray(roomState?.logs) ? [...roomState.logs] : [];
+      prev.unshift({ time, text });
+      return prev.slice(0, 35);
+    }
+
+    function createEmptyRoomData() {
+      return {
+        phase: 'lobby',
+        hostId: null,
+        players: {},
+        charOwners: {},
+        tiles: [],
+        currentTurnIndex: 0,
+        lastDice: '🎲',
+        pendingEventTile: null,
+        acceptedHelpers: {},
+        activeDeal: null,
+        bannedIds: {},
+        logs: []
+      };
+    }
+
+    // ==========================================
+    // การเชื่อมต่อ FIREBASE REALTIME DATABASE
+    // ==========================================
+    onValue(connectedRef, (snap) => {
+      const connected = snap.val() === true;
+      const dot = document.getElementById('connection-dot');
+      const txt = document.getElementById('connection-text');
+      if (connected) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        txt.textContent = 'ออนไลน์';
+        txt.className = 'text-emerald-300';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-rose-400 animate-pulse';
+        txt.textContent = 'ขาดการเชื่อมต่อ';
+        txt.className = 'text-rose-300';
+      }
+    });
+
+    onValue(roomRef, (snapshot) => {
+      const data = snapshot.val();
+      if (!data) {
+        // สร้างโครงสร้างห้องว่างครั้งแรก
+        set(roomRef, createEmptyRoomData());
+        return;
+      }
+      roomState = {
+        phase: data.phase || 'lobby',
+        hostId: data.hostId || null,
+        players: data.players || {},
+        charOwners: data.charOwners || {},
+        tiles: data.tiles || [],
+        currentTurnIndex: data.currentTurnIndex || 0,
+        lastDice: data.lastDice || '🎲',
+        pendingEventTile: data.pendingEventTile !== undefined ? data.pendingEventTile : null,
+        acceptedHelpers: data.acceptedHelpers || {},
+        activeDeal: data.activeDeal || null,
+        bannedIds: data.bannedIds || {},
+        logs: data.logs || []
+      };
+      renderAll();
+    });
+
+    // ==========================================
+    // เรนเดอร์หน้าจอตามสถานะห้อง (MAIN RENDER)
+    // ==========================================
+    function renderAll() {
+      if (!roomState) return;
+
+      // ตรวจสอบว่าถูกเตะหรือไม่
+      if (roomState.bannedIds && roomState.bannedIds[myPlayerId]) {
+        document.getElementById('lobby-screen').classList.add('hidden');
+        document.getElementById('game-screen').classList.add('hidden');
+        document.getElementById('gameover-screen').classList.add('hidden');
+        document.getElementById('event-modal').classList.add('hidden');
+        document.getElementById('deal-offer-modal').classList.add('hidden');
+        document.getElementById('market-modal').classList.add('hidden');
+        document.getElementById('header-reset-btn').classList.add('hidden');
+        document.getElementById('banned-screen').classList.remove('hidden');
+        return;
+      }
+
+      document.getElementById('banned-screen').classList.add('hidden');
+      document.getElementById('header-reset-btn').classList.toggle('hidden', !isHost());
+
+      if (roomState.phase === 'lobby') {
+        document.getElementById('lobby-screen').classList.remove('hidden');
+        document.getElementById('game-screen').classList.add('hidden');
+        document.getElementById('gameover-screen').classList.add('hidden');
+        document.getElementById('event-modal').classList.add('hidden');
+        document.getElementById('deal-offer-modal').classList.add('hidden');
+        document.getElementById('market-modal').classList.add('hidden');
+        renderLobby();
+      } else if (roomState.phase === 'playing') {
+        document.getElementById('lobby-screen').classList.add('hidden');
+        document.getElementById('gameover-screen').classList.add('hidden');
+        document.getElementById('game-screen').classList.remove('hidden');
+        renderGame();
+      } else if (roomState.phase === 'finished') {
+        document.getElementById('lobby-screen').classList.add('hidden');
+        document.getElementById('game-screen').classList.add('hidden');
+        document.getElementById('event-modal').classList.add('hidden');
+        document.getElementById('deal-offer-modal').classList.add('hidden');
+        document.getElementById('market-modal').classList.add('hidden');
+        document.getElementById('gameover-screen').classList.remove('hidden');
+        renderGameOver();
+      }
+    }
+
+    // ==========================================
+    // 1. ล็อบบี้ (LOBBY ACTIONS & RENDER)
+    // ==========================================
+    window.handleNicknameInput = function (val) {
+      myNickname = val.trim() || ('ผู้เล่น_' + myPlayerId.slice(-3).toUpperCase());
+      localStorage.setItem('deal_dice_nickname', myNickname);
+      if (roomState && roomState.players[myPlayerId]) {
+        update(ref(db, `rooms/main/players/${myPlayerId}`), { name: myNickname });
+      }
+    };
+
+    window.selectCharacterInLobby = async function (charId) {
+      if (!roomState || roomState.phase !== 'lobby') return;
+
+      const currentOwnerId = roomState.charOwners[charId];
+      // ถ้าคนอื่นเลือกไปแล้ว ห้ามเลือกซ้ำ
+      if (currentOwnerId && currentOwnerId !== myPlayerId) {
+        const ownerName = roomState.players[currentOwnerId]?.name || 'ผู้เล่นอื่น';
+        showToast(`การ์ดนี้ถูกเลือกโดย ${ownerName} แล้ว`, 'warning');
+        return;
+      }
+
+      const updates = {};
+      const myCurrentChars = getOwnedCharsOfPlayer(myPlayerId);
+
+      // กดซ้ำการ์ดตัวเองเพื่อยกเลิก
+      if (currentOwnerId === myPlayerId) {
+        updates[`charOwners/${charId}`] = null;
+        updates[`players/${myPlayerId}`] = null;
+
+        // ถ้า Host ออก ให้โอน Host ให้คนถัดไป
+        if (roomState.hostId === myPlayerId) {
+          const remaining = getPlayersArray().filter(p => p.id !== myPlayerId);
+          updates['hostId'] = remaining.length > 0 ? remaining[0].id : null;
+        }
+        await update(roomRef, updates);
+        showToast('ยกเลิกการเลือกการ์ดแล้ว', 'info');
+        return;
+      }
+
+      // ปลดการ์ดเก่าของตัวเองออกก่อน (เลือกได้ 1 ใบในล็อบบี้)
+      myCurrentChars.forEach(oldId => {
+        updates[`charOwners/${oldId}`] = null;
+      });
+
+      const char = getChar(charId);
+      const existingPlayer = roomState.players[myPlayerId];
+
+      updates[`charOwners/${charId}`] = myPlayerId;
+      updates[`players/${myPlayerId}`] = {
+        id: myPlayerId,
+        name: myNickname,
+        money: STARTING_MONEY,
+        position: 0,
+        color: char.color,
+        emoji: char.emoji,
+        joinedAt: existingPlayer?.joinedAt || Date.now()
+      };
+
+      // ถ้ายังไม่มี Host ให้คนแรกที่เข้าเป็น Host
+      if (!roomState.hostId || !roomState.players[roomState.hostId]) {
+        updates['hostId'] = myPlayerId;
+      }
+
+      await update(roomRef, updates);
+      showToast(`เลือกการ์ด ${char.emoji} ${char.name} สำเร็จ!`, 'success');
+    };
+
+    function renderLobby() {
+      const players = getPlayersArray();
+      document.getElementById('lobby-player-count').textContent = players.length;
+
+      const myCharIds = getOwnedCharsOfPlayer(myPlayerId);
+      const myStatusEl = document.getElementById('lobby-my-status');
+      if (myCharIds.length > 0) {
+        const c = getChar(myCharIds[0]);
+        myStatusEl.textContent = `คุณเลือก: ${c.emoji} ${c.name}` + (isHost() ? ' (👑 Host)' : '');
+        myStatusEl.className = 'text-xs text-emerald-400 font-bold';
+      } else {
+        myStatusEl.textContent = 'แตะการ์ดด้านล่างเพื่อเข้าห้อง';
+        myStatusEl.className = 'text-xs text-amber-300 font-medium';
+      }
+
+      // รายชื่อผู้เล่นในล็อบบี้
+      const listEl = document.getElementById('lobby-players-list');
+      if (players.length === 0) {
+        listEl.innerHTML = `<div class="col-span-full text-center py-3 text-xs text-slate-400 bg-slate-900/50 rounded-2xl border border-dashed border-slate-700">ยังไม่มีผู้เล่นในห้อง • แตะการ์ดเพื่อเป็นหัวหน้าห้องคนแรก!</div>`;
+      } else {
+        listEl.innerHTML = players.map(p => {
+          const isMe = p.id === myPlayerId;
+          const isRoomHost = p.id === roomState.hostId;
+          const owned = getOwnedCharsOfPlayer(p.id);
+          const char = owned[0] ? getChar(owned[0]) : null;
+          return `
+            <div class="p-2.5 rounded-2xl border flex items-center justify-between gap-2 ${isMe ? 'bg-indigo-500/20 border-amber-400' : 'bg-slate-900/70 border-slate-700'}">
+              <div class="flex items-center gap-2 min-w-0">
+                <div class="w-9 h-9 rounded-xl overflow-hidden border border-white/20 shrink-0 bg-slate-800 flex items-center justify-center">
+                  ${char ? char.svg : '❓'}
+                </div>
+                <div class="min-w-0">
+                  <div class="text-xs font-bold text-white truncate flex items-center gap-1">
+                    ${isRoomHost ? '<span title="Host">👑</span>' : ''}
+                    <span class="truncate">${p.name}</span>
+                    ${isMe ? '<span class="text-[10px] text-amber-300">(คุณ)</span>' : ''}
+                  </div>
+                  <div class="text-[11px] ${char ? char.textAccent : 'text-slate-400'} truncate">
+                    ${char ? `${char.emoji} ${char.name}` : 'รอเลือกการ์ด'}
+                  </div>
+                </div>
+              </div>
+              ${isHost() && !isMe ? `
+                <button onclick="kickPlayer('${p.id}')" class="px-2.5 py-1 rounded-xl bg-rose-500/20 hover:bg-rose-500 text-rose-300 hover:text-white border border-rose-500/40 text-[11px] font-bold shrink-0 transition">
+                  เตะ
+                </button>
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+
+      // เรนเดอร์การ์ดสะสม 6 ใบ
+      const gridEl = document.getElementById('lobby-characters-grid');
+      gridEl.innerHTML = CHARACTERS.map(c => {
+        const owner = getCharOwnerPlayer(c.id);
+        const isMine = owner && owner.id === myPlayerId;
+        const isTakenByOther = owner && owner.id !== myPlayerId;
+
+        return `
+          <div onclick="selectCharacterInLobby('${c.id}')"
+               class="role-card ${isTakenByOther ? 'card-disabled' : ''}"
+               style="background: ${c.borderGradient}; box-shadow: ${isMine ? `0 0 24px ${c.color}99` : '0 10px 25px -8px rgba(0,0,0,0.65)'};">
+            <div class="role-card-inner card-foil-shine p-2.5 sm:p-3" style="background: ${c.cardBg};">
+              ${owner ? `
+                <div class="absolute top-2.5 right-2.5 z-20 px-2.5 py-0.5 rounded-full ${isMine ? 'bg-emerald-400 text-slate-950' : 'bg-amber-400 text-slate-950'} font-extrabold text-[10px] sm:text-xs shadow-lg max-w-[75%] truncate">
+                  ${isMine ? '✓ การ์ดของคุณ' : owner.name}
+                </div>
+              ` : ''}
+
+              <div class="flex items-center justify-between gap-1 mb-2">
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg ${c.badgeBg} border ${c.badgeBorder} text-[10px] sm:text-xs font-bold ${c.textAccent}">
+                  <span>${c.emoji}</span> ${c.roleEn}
+                </span>
+                ${!owner ? `<span class="text-[10px] sm:text-xs font-bold text-amber-300 bg-slate-950/60 px-2 py-0.5 rounded-lg border border-amber-400/30">${formatMoney(c.price)}</span>` : ''}
+              </div>
+
+              <div class="relative w-full aspect-square rounded-2xl overflow-hidden border-2 border-white/20 shadow-inner mb-2.5 bg-slate-950/50">
+                ${c.svg}
+              </div>
+
+              <div class="mt-auto text-center">
+                <div class="font-extrabold text-sm sm:text-base text-white leading-tight">${c.name}</div>
+                <p class="text-[10px] sm:text-xs text-slate-300/90 leading-snug mt-1 line-clamp-2">${c.trait}</p>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // พรีวิวการ์ดเข้าตลาด
+      const marketChars = CHARACTERS.filter(c => !getCharOwnerPlayer(c.id));
+      document.getElementById('lobby-market-count').textContent = `${marketChars.length} ใบ`;
+      document.getElementById('lobby-market-preview').innerHTML = marketChars.length === 0
+        ? '<span class="text-xs text-slate-400">ผู้เล่นเลือกครบทั้ง 6 ใบแล้ว</span>'
+        : marketChars.map(c => `
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl ${c.badgeBg} border ${c.badgeBorder} text-xs font-medium text-white">
+              <span>${c.emoji}</span> ${c.name} <span class="text-amber-300 text-[10px]">(${formatMoney(c.price)})</span>
+            </span>
+          `).join('');
+
+      // ปุ่มเริ่มเกม (Host เท่านั้น, เริ่มได้ตั้งแต่ 1 คนขึ้นไป)
+      const startBtn = document.getElementById('start-game-btn');
+      const waitBanner = document.getElementById('waiting-host-banner');
+      if (isHost()) {
+        startBtn.classList.remove('hidden');
+        waitBanner.classList.add('hidden');
+        startBtn.disabled = players.length < 1;
+        startBtn.textContent = `🚀 เริ่มเกมเลย! (${players.length} ผู้เล่น • ${marketChars.length} การ์ดในตลาด)`;
+      } else {
+        startBtn.classList.add('hidden');
+        waitBanner.classList.toggle('hidden', players.length === 0);
+      }
+    }
+
+    window.startGame = async function () {
+      if (!isHost()) return;
+      const players = getPlayersArray();
+      if (players.length < 1) return;
+
+      // สุ่มอีเวนต์ 11 ช่อง
+      const shuffledTemplates = [...EVENT_TEMPLATES].sort(() => Math.random() - 0.5);
+      const tiles = [{ index: 0, type: 'start', title: 'START', desc: 'ผ่านรับโบนัส ฿200' }];
+
+      for (let i = 1; i <= 11; i++) {
+        const tpl = shuffledTemplates[i - 1];
+        const reward = (Math.floor(Math.random() * 7) + 4) * 50; // ฿200 - ฿500
+        const reqCount = Math.random() < 0.45 ? 1 : 2;
+        const requiredChars = [...CHARACTERS].sort(() => Math.random() - 0.5).slice(0, reqCount).map(c => c.id);
+        tiles.push({
+          index: i,
+          type: 'event',
+          title: tpl.title,
+          desc: tpl.desc,
+          reward,
+          requiredChars,
+          isCleared: false
+        });
+      }
+
+      const updates = {
+        phase: 'playing',
+        tiles,
+        currentTurnIndex: 0,
+        lastDice: '🎲',
+        pendingEventTile: null,
+        acceptedHelpers: {},
+        activeDeal: null,
+        logs: buildNewLogList(`🎮 เริ่มเกม! ผู้เล่น ${players.length} คน (เงินเริ่มต้น ${formatMoney(STARTING_MONEY)})`)
+      };
+
+      await update(roomRef, updates);
+    };
+
+    // ==========================================
+    // 2. เรนเดอร์กระดานและ HUD (GAME SCREEN)
+    // ==========================================
+    function renderGame() {
+      const players = getPlayersArray();
+      if (players.length === 0) return;
+
+      const safeTurnIdx = roomState.currentTurnIndex % players.length;
+      const currentPlayer = players[safeTurnIdx];
+      const isMyTurn = currentPlayer && currentPlayer.id === myPlayerId;
+
+      // 1. แถบ HUD ผู้เล่น
+      const bar = document.getElementById('players-status-bar');
+      bar.innerHTML = players.map((p, idx) => {
+        const isTurn = idx === safeTurnIdx;
+        const isMe = p.id === myPlayerId;
+        const isRoomHost = p.id === roomState.hostId;
+        const owned = getOwnedCharsOfPlayer(p.id);
+        const charBadges = owned.map(cid => {
+          const c = getChar(cid);
+          return `<span title="${c.name}" class="inline-flex items-center justify-center w-6 h-6 rounded-lg ${c.badgeBg} border ${c.badgeBorder} text-xs">${c.emoji}</span>`;
+        }).join('');
+
+        return `
+          <div class="p-2.5 rounded-2xl border-2 transition-all ${isTurn ? 'bg-slate-800 border-amber-400 shadow-lg scale-[1.02]' : 'bg-slate-800/60 border-slate-700/80'}">
+            <div class="flex items-center justify-between gap-1 mb-1">
+              <div class="flex items-center gap-1 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${p.color}"></span>
+                <span class="font-bold text-xs text-white truncate">${isRoomHost ? '👑' : ''}${p.name}</span>
+              </div>
+              ${isHost() && !isMe ? `
+                <button onclick="kickPlayer('${p.id}')" class="px-1.5 py-0.5 rounded-lg bg-rose-500/20 hover:bg-rose-500 text-rose-300 hover:text-white text-[10px] font-bold shrink-0">เตะ</button>
+              ` : (isTurn ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-bold shrink-0">เทิร์น</span>' : '')}
+            </div>
+            <div class="text-sm font-extrabold text-emerald-400 mb-1.5">${formatMoney(p.money)}</div>
+            <div class="flex flex-wrap gap-1">${charBadges}</div>
+          </div>
+        `;
+      }).join('');
+
+      // 2. กระดาน 12 ช่อง
+      const grid = document.getElementById('board-grid');
+      grid.querySelectorAll('.board-tile').forEach(el => el.remove());
+
+      roomState.tiles.forEach((tile, idx) => {
+        const tileEl = document.createElement('div');
+        const playersHere = players.filter(p => p.position === idx);
+
+        const tokensHtml = playersHere.map(p => {
+          const isCurrent = currentPlayer && currentPlayer.id === p.id;
+          return `
+            <div title="${p.name}" class="w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-xs sm:text-sm border-2 border-white shadow-md ${isCurrent ? 'token-current' : ''}" style="background:${p.color}">
+              ${p.emoji}
+            </div>
+          `;
+        }).join('');
+
+        if (tile.type === 'start') {
+          tileEl.className = `board-tile tile-0 rounded-xl sm:rounded-2xl border-2 border-amber-400/70 bg-gradient-to-br from-amber-500/25 to-slate-900 p-1.5 sm:p-2 flex flex-col justify-between relative overflow-hidden`;
+          tileEl.innerHTML = `
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] sm:text-xs font-extrabold text-amber-300">🚩 START</span>
+              <span class="text-[9px] text-amber-200/80">+฿200</span>
+            </div>
+            <div class="flex flex-wrap gap-1 justify-center items-center my-auto">${tokensHtml}</div>
+            <div class="text-[9px] sm:text-[10px] text-center text-slate-300 leading-tight">จุดเริ่มต้น</div>
+          `;
+        } else {
+          const reqIcons = (tile.requiredChars || []).map(cid => getChar(cid)?.emoji || '').join(' ');
+          tileEl.className = `board-tile tile-${idx} rounded-xl sm:rounded-2xl border-2 border-slate-600/80 bg-slate-800/90 p-1.5 sm:p-2 flex flex-col justify-between relative transition-all duration-200 ${tile.isCleared ? 'tile-cleared' : ''}`;
+          tileEl.innerHTML = `
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[9px] sm:text-[10px] font-bold text-slate-400">#${idx}</span>
+              ${tile.isCleared
+                ? '<span class="text-[10px] font-bold px-1.5 rounded-full bg-emerald-500 text-slate-950">✓ ล็อก</span>'
+                : `<span class="text-[9px] sm:text-[10px] font-bold text-emerald-400">${formatMoney(tile.reward)}</span>`
+              }
+            </div>
+            <div class="text-[10px] sm:text-xs font-semibold text-white leading-tight line-clamp-2 my-0.5 text-center">${tile.title}</div>
+            <div class="flex flex-wrap gap-1 justify-center items-center min-h-[24px]">
+              ${tokensHtml || `<span class="text-xs sm:text-sm opacity-90">${reqIcons}</span>`}
+            </div>
+          `;
+        }
+        grid.appendChild(tileEl);
+      });
+
+      // 3. ศูนย์กลางกระดาน
+      const clearedCount = roomState.tiles.filter(t => t.type === 'event' && t.isCleared).length;
+      document.getElementById('progress-text').textContent = `${clearedCount} / 11`;
+      document.getElementById('progress-bar').style.width = `${(clearedCount / 11) * 100}%`;
+
+      document.getElementById('current-turn-badge').innerHTML = `
+        <span>${currentPlayer.emoji}</span>
+        <span class="truncate max-w-[120px]">${isMyTurn ? 'ตาของคุณ!' : 'ตาของ ' + currentPlayer.name}</span>
+      `;
+
+      if (!isLocalRolling) {
+        document.getElementById('dice-box').textContent = roomState.lastDice || '🎲';
+      }
+
+      const rollBtn = document.getElementById('roll-dice-btn');
+      const canRoll = isMyTurn && roomState.pendingEventTile === null && !isLocalRolling;
+      rollBtn.disabled = !canRoll;
+      rollBtn.textContent = isMyTurn
+        ? (roomState.pendingEventTile !== null ? 'กำลังทำอีเวนต์...' : '🎲 ทอยลูกเต๋า')
+        : `รอ ${currentPlayer.name} ทอยเต๋า`;
+
+      const marketCount = CHARACTERS.filter(c => !getCharOwnerPlayer(c.id)).length;
+      document.getElementById('market-count-badge').textContent = marketCount;
+
+      // 4. บันทึกเหตุการณ์
+      const logEl = document.getElementById('activity-log');
+      logEl.innerHTML = (roomState.logs || []).map(l => `
+        <div class="bg-slate-900/60 border border-slate-700/60 rounded-xl px-3 py-2 flex gap-2 items-start">
+          <span class="text-[10px] text-slate-500 shrink-0 mt-0.5">${l.time}</span>
+          <span class="text-slate-200 leading-relaxed">${l.text}</span>
+        </div>
+      `).join('');
+
+      // 5. จัดการหน้าต่าง Event Modal (เปิดเฉพาะเจ้าของเทิร์น)
+      const eventModal = document.getElementById('event-modal');
+      if (isMyTurn && roomState.pendingEventTile !== null) {
+        eventModal.classList.remove('hidden');
+        renderEventModal();
+      } else {
+        eventModal.classList.add('hidden');
+      }
+
+      // 6. จัดการหน้าต่างรับดีล (เปิดแบบเรียลไทม์บนหน้าจอผู้ช่วย)
+      const dealModal = document.getElementById('deal-offer-modal');
+      const deal = roomState.activeDeal;
+      if (deal && deal.status === 'pending' && deal.toPlayerId === myPlayerId) {
+        dealModal.classList.remove('hidden');
+        renderIncomingDealModal(deal);
+      } else {
+        dealModal.classList.add('hidden');
+      }
+
+      // 7. อัปเดตหน้าตลาดหากเปิดค้างไว้
+      if (!document.getElementById('market-modal').classList.contains('hidden')) {
+        renderMarketModal();
+      }
+    }
+
+    // ==========================================
+    // 3. ทอยลูกเต๋าและเดินข้ามช่องที่เคลียร์แล้ว
+    // ==========================================
+    window.rollDice = function () {
+      const players = getPlayersArray();
+      const currentPlayer = players[roomState.currentTurnIndex % players.length];
+      if (!currentPlayer || currentPlayer.id !== myPlayerId || roomState.pendingEventTile !== null || isLocalRolling) return;
+
+      isLocalRolling = true;
+      const diceBox = document.getElementById('dice-box');
+      diceBox.classList.add('rolling');
+      document.getElementById('roll-dice-btn').disabled = true;
+
+      let ticks = 0;
+      const interval = setInterval(async () => {
+        diceBox.textContent = Math.floor(Math.random() * 6) + 1;
+        ticks++;
+        if (ticks >= 8) {
+          clearInterval(interval);
+          const finalRoll = Math.floor(Math.random() * 6) + 1;
+          diceBox.classList.remove('rolling');
+          diceBox.textContent = finalRoll;
+          isLocalRolling = false;
+          await executeMove(currentPlayer, finalRoll);
+        }
+      }, 65);
+    };
+
+    async function executeMove(player, steps) {
+      let pos = player.position;
+      let money = player.money;
+      let passedStart = false;
+      let remaining = steps;
+      let safety = 0;
+
+      // เดินตามเข็มนาฬิกา ข้ามช่องที่เคลียร์แล้วอัตโนมัติ
+      while (remaining > 0 && safety < 100) {
+        safety++;
+        pos = (pos + 1) % 12;
+        if (pos === 0) {
+          money += START_PASS_BONUS;
+          passedStart = true;
+        }
+        const tile = roomState.tiles[pos];
+        if (tile && tile.type === 'event' && !tile.isCleared) {
+          remaining--;
+        }
+      }
+
+      let logMsg = `🎲 <b>${player.name}</b> ทอยได้ <b>${steps}</b> แต้ม เดินไปช่อง #${pos}`;
+      if (passedStart) {
+        logMsg += ` (ผ่าน START +${formatMoney(START_PASS_BONUS)})`;
+      }
+
+      draftSplitPercents = {};
+      const updates = {
+        [`players/${player.id}/position`]: pos,
+        [`players/${player.id}/money`]: money,
+        lastDice: finalDiceFace(steps),
+        pendingEventTile: pos,
+        acceptedHelpers: {},
+        activeDeal: null,
+        logs: buildNewLogList(logMsg)
+      };
+
+      await update(roomRef, updates);
+    }
+
+    function finalDiceFace(num) {
+      return num;
+    }
+
+    // ==========================================
+    // 4. หน้าต่างอีเวนต์ & ระบบดีลเรียลไทม์
+    // ==========================================
+    function renderEventModal() {
+      const tileIdx = roomState.pendingEventTile;
+      const tile = roomState.tiles[tileIdx];
+      if (!tile) return;
+
+      const me = roomState.players[myPlayerId];
+      document.getElementById('modal-tile-num').textContent = tile.index;
+      document.getElementById('modal-event-title').textContent = tile.title;
+      document.getElementById('modal-event-desc').textContent = tile.desc;
+      document.getElementById('modal-event-reward').textContent = formatMoney(tile.reward);
+
+      const reqListEl = document.getElementById('modal-requirements-list');
+      let allMet = true;
+      let totalSharedPercent = 0;
+      let totalSharedBaht = 0;
+
+      const activeDeal = roomState.activeDeal;
+      const acceptedHelpers = roomState.acceptedHelpers || {};
+
+      reqListEl.innerHTML = (tile.requiredChars || []).map(charId => {
+        const char = getChar(charId);
+        const owner = getCharOwnerPlayer(charId);
+
+        const miniPortrait = `
+          <div class="w-12 h-12 rounded-xl overflow-hidden border-2 shrink-0" style="border-color:${char.color}">
+            ${char.svg}
+          </div>
+        `;
+
+        // กรณี 1: ตัวเองมีการ์ดนี้
+        if (owner && owner.id === myPlayerId) {
+          return `
+            <div class="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/40 flex items-center justify-between gap-2.5">
+              <div class="flex items-center gap-3">
+                ${miniPortrait}
+                <div>
+                  <div class="font-bold text-sm text-white">${char.emoji} ${char.name}</div>
+                  <div class="text-xs text-emerald-400">✅ คุณมีการ์ดตัวละครนี้</div>
+                </div>
+              </div>
+              <span class="text-xs font-bold text-emerald-300 bg-emerald-500/20 px-2.5 py-1 rounded-xl shrink-0">พร้อมใช้</span>
+            </div>
+          `;
+        }
+
+        // กรณี 2: เป็นของเพื่อน
+        if (owner && owner.id !== myPlayerId) {
+          const accepted = acceptedHelpers[charId];
+          if (accepted) {
+            const shareBaht = Math.round(tile.reward * (accepted.splitPercent / 100));
+            totalSharedPercent += accepted.splitPercent;
+            totalSharedBaht += shareBaht;
+            return `
+              <div class="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-400 flex items-center justify-between gap-2.5">
+                <div class="flex items-center gap-3">
+                  ${miniPortrait}
+                  <div>
+                    <div class="font-bold text-sm text-white">${char.emoji} ${char.name}</div>
+                    <div class="text-xs text-emerald-300">🤝 ${owner.name} ตกลงดีลแล้ว (${accepted.splitPercent}% = ${formatMoney(shareBaht)})</div>
+                  </div>
+                </div>
+                <span class="text-xs font-bold text-emerald-300 bg-emerald-500/20 px-2.5 py-1 rounded-xl shrink-0">✓ ตกลง</span>
+              </div>
+            `;
+          }
+
+          allMet = false;
+          const isPendingThisChar = activeDeal && activeDeal.status === 'pending' && activeDeal.charId === charId;
+          const wasRejectedThisChar = activeDeal && activeDeal.status === 'rejected' && activeDeal.charId === charId;
+          const splitVal = draftSplitPercents[charId] || 30;
+          const offerBaht = Math.round(tile.reward * (splitVal / 100));
+
+          return `
+            <div class="p-3.5 rounded-2xl bg-slate-900/85 border ${isPendingThisChar ? 'border-indigo-400' : wasRejectedThisChar ? 'border-rose-400' : 'border-amber-400/60'} space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-3">
+                  ${miniPortrait}
+                  <div>
+                    <div class="font-bold text-sm text-white">${char.emoji} ${char.name}</div>
+                    <div class="text-xs text-amber-300">🤝 ของ ${owner.name}</div>
+                  </div>
+                </div>
+                <span class="text-[11px] font-bold px-2.5 py-1 rounded-xl shrink-0 ${isPendingThisChar ? 'bg-indigo-500/20 text-indigo-300' : wasRejectedThisChar ? 'bg-rose-500/20 text-rose-300' : 'bg-amber-500/20 text-amber-300'}">
+                  ${isPendingThisChar ? '⏳ รอเพื่อนตอบ...' : wasRejectedThisChar ? '✕ ถูกปฏิเสธ' : 'ต้องขอดีล'}
+                </span>
+              </div>
+
+              <div class="bg-slate-800/80 rounded-xl p-2.5">
+                <div class="flex items-center justify-between text-xs mb-1">
+                  <span class="text-slate-300">เสนอส่วนแบ่งให้ ${owner.name}:</span>
+                  <span id="split-label-${charId}" class="font-bold text-amber-400 text-sm">${splitVal}% (${formatMoney(offerBaht)})</span>
+                </div>
+                <input type="range" min="10" max="90" step="10" value="${splitVal}"
+                  ${isPendingThisChar ? 'disabled' : ''}
+                  oninput="updateDraftSplit('${charId}', this.value, ${tile.reward})"
+                  class="w-full accent-amber-400 cursor-pointer disabled:opacity-40">
+                <div class="flex justify-between text-[10px] text-slate-500 mt-0.5">
+                  <span>10%</span><span>50%</span><span>90%</span>
+                </div>
+              </div>
+
+              <button onclick="sendDealOffer('${charId}', '${owner.id}')" ${isPendingThisChar ? 'disabled' : ''}
+                class="btn-game w-full py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-indigo-500 to-purple-500 text-white disabled:opacity-40">
+                ${isPendingThisChar ? `⏳ กำลังรอ ${owner.name} กดตกลงบนมือถือ...` : `📨 ส่งข้อเสนอดีลให้ ${owner.name}`}
+              </button>
+            </div>
+          `;
+        }
+
+        // กรณี 3: ว่างอยู่ในตลาด
+        allMet = false;
+        const canAfford = me && me.money >= CHAR_PRICE;
+        return `
+          <div class="p-3 rounded-2xl bg-slate-900/80 border border-dashed border-amber-400/50 flex items-center justify-between gap-2.5">
+            <div class="flex items-center gap-3">
+              ${miniPortrait}
+              <div>
+                <div class="font-bold text-sm text-white">${char.emoji} ${char.name}</div>
+                <div class="text-xs text-amber-300">🛒 ว่างอยู่ในตลาด (${formatMoney(CHAR_PRICE)})</div>
+              </div>
+            </div>
+            <button onclick="buyCharacter('${charId}')" ${canAfford ? '' : 'disabled'}
+              class="btn-game px-3 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 disabled:opacity-40 disabled:cursor-not-allowed shrink-0">
+              ${canAfford ? 'ซื้อทันที' : 'เงินไม่พอ'}
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      const netReward = tile.reward - totalSharedBaht;
+      const isOverBudget = totalSharedPercent > 100 || netReward < 0;
+
+      document.getElementById('modal-payout-summary').innerHTML = `
+        <div class="flex justify-between text-slate-300">
+          <span>เงินรางวัลอีเวนต์:</span>
+          <span class="font-bold text-white">${formatMoney(tile.reward)}</span>
+        </div>
+        <div class="flex justify-between text-amber-300">
+          <span>ส่วนแบ่งที่ตกลงจ่ายเพื่อน (${totalSharedPercent}%):</span>
+          <span class="font-bold">-${formatMoney(totalSharedBaht)}</span>
+        </div>
+        <div class="border-t border-slate-700 pt-1 mt-1 flex justify-between text-sm">
+          <span class="font-semibold text-slate-200">คุณจะได้รับสุทธิ:</span>
+          <span class="font-extrabold ${isOverBudget ? 'text-rose-400' : 'text-emerald-400'}">${formatMoney(netReward)}</span>
+        </div>
+      `;
+
+      document.getElementById('complete-event-btn').disabled = !(allMet && !isOverBudget);
+    }
+
+    window.updateDraftSplit = function (charId, value, reward) {
+      const pct = parseInt(value, 10) || 10;
+      draftSplitPercents[charId] = pct;
+      const lbl = document.getElementById(`split-label-${charId}`);
+      if (lbl) {
+        lbl.textContent = `${pct}% (${formatMoney(Math.round(reward * pct / 100))})`;
+      }
+    };
+
+    window.sendDealOffer = async function (charId, toPlayerId) {
+      const tileIdx = roomState.pendingEventTile;
+      const tile = roomState.tiles[tileIdx];
+      const splitPercent = draftSplitPercents[charId] || 30;
+      const char = getChar(charId);
+      const me = roomState.players[myPlayerId];
+      const target = roomState.players[toPlayerId];
+
+      await update(roomRef, {
+        activeDeal: {
+          tileIndex: tileIdx,
+          fromPlayerId: myPlayerId,
+          toPlayerId,
+          charId,
+          splitPercent,
+          reward: tile.reward,
+          status: 'pending'
+        },
+        logs: buildNewLogList(`📨 <b>${me.name}</b> ส่งดีลให้ <b>${target.name}</b> ขอใช้ ${char.emoji} ${char.name} (แบ่ง ${splitPercent}%)`)
+      });
+    };
+
+    function renderIncomingDealModal(deal) {
+      const sender = roomState.players[deal.fromPlayerId];
+      const char = getChar(deal.charId);
+      const tile = roomState.tiles[deal.tileIndex];
+      const shareBaht = Math.round(deal.reward * (deal.splitPercent / 100));
+
+      document.getElementById('deal-offer-subtitle').textContent =
+        `${sender?.name || 'เพื่อน'} ต้องการความช่วยเหลือจากตัวละครของคุณ`;
+
+      document.getElementById('deal-offer-details').innerHTML = `
+        <div class="flex justify-between"><span class="text-slate-400">อีเวนต์:</span><span class="font-bold text-white">${tile?.title || ''}</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">ตัวละครที่ขอใช้:</span><span class="font-bold ${char.textAccent}">${char.emoji} ${char.name}</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">ส่วนแบ่งที่คุณจะได้:</span><span class="font-extrabold text-emerald-400 text-base">${deal.splitPercent}% (${formatMoney(shareBaht)})</span></div>
+      `;
+    }
+
+    window.respondIncomingDeal = async function (decision) {
+      const deal = roomState.activeDeal;
+      if (!deal || deal.toPlayerId !== myPlayerId) return;
+
+      const me = roomState.players[myPlayerId];
+      if (decision === 'rejected') {
+        await update(roomRef, {
+          'activeDeal/status': 'rejected',
+          logs: buildNewLogList(`❌ <b>${me.name}</b> ปฏิเสธข้อเสนอดีล`)
+        });
+        return;
+      }
+
+      // ตกลงดีล -> บันทึก helper แล้วเช็กว่าครบทุกตัวละครของอีเวนต์นี้หรือยัง
+      const tile = roomState.tiles[deal.tileIndex];
+      const nextAccepted = {
+        ...(roomState.acceptedHelpers || {}),
+        [deal.charId]: {
+          ownerPlayerId: myPlayerId,
+          splitPercent: deal.splitPercent
+        }
+      };
+
+      // ตรวจสอบว่าครบทุกตัวละครที่อีเวนต์ต้องการแล้วหรือไม่
+      const allSatisfied = (tile.requiredChars || []).every(cid => {
+        const owner = getCharOwnerPlayer(cid);
+        if (owner && owner.id === deal.fromPlayerId) return true;
+        return Boolean(nextAccepted[cid]);
+      });
+
+      if (allSatisfied) {
+        // แจกเงิน ปิดอีเวนต์ และเลื่อนเทิร์นทันที
+        await finalizeEvent(deal.tileIndex, deal.fromPlayerId, nextAccepted);
+      } else {
+        await update(roomRef, {
+          acceptedHelpers: nextAccepted,
+          activeDeal: null,
+          logs: buildNewLogList(`🤝 <b>${me.name}</b> ตกลงช่วยดีลแล้ว (${deal.splitPercent}%)`)
+        });
+      }
+    };
+
+    window.completeCurrentEvent = async function () {
+      const tileIdx = roomState.pendingEventTile;
+      if (tileIdx === null) return;
+      await finalizeEvent(tileIdx, myPlayerId, roomState.acceptedHelpers || {});
+    };
+
+    async function finalizeEvent(tileIdx, activePlayerId, acceptedHelpers) {
+      const tile = roomState.tiles[tileIdx];
+      const activePlayer = roomState.players[activePlayerId];
+      const players = getPlayersArray();
+
+      let totalSharedBaht = 0;
+      const updates = {};
+      const notes = [];
+
+      Object.values(acceptedHelpers).forEach(helper => {
+        const share = Math.round(tile.reward * (helper.splitPercent / 100));
+        const partner = roomState.players[helper.ownerPlayerId];
+        if (partner && share > 0) {
+          const currentMoney = updates[`players/${partner.id}/money`] ?? partner.money;
+          updates[`players/${partner.id}/money`] = currentMoney + share;
+          totalSharedBaht += share;
+          notes.push(`${partner.name} +${formatMoney(share)}`);
+        }
+      });
+
+      const netReward = Math.max(0, tile.reward - totalSharedBaht);
+      updates[`players/${activePlayerId}/money`] = activePlayer.money + netReward;
+      updates[`tiles/${tileIdx}/isCleared`] = true;
+      updates['pendingEventTile'] = null;
+      updates['acceptedHelpers'] = {};
+      updates['activeDeal'] = null;
+
+      const clearedAfter = roomState.tiles.filter((t, i) => t.type === 'event' && (t.isCleared || i === tileIdx)).length;
+      if (clearedAfter >= 11) {
+        updates['phase'] = 'finished';
+      } else {
+        updates['currentTurnIndex'] = (roomState.currentTurnIndex + 1) % players.length;
+      }
+
+      const shareNote = notes.length > 0 ? ` (แบ่งให้ ${notes.join(', ')})` : '';
+      updates['logs'] = buildNewLogList(`✅ <b>${activePlayer.name}</b> เคลียร์ <b>"${tile.title}"</b> รับสุทธิ ${formatMoney(netReward)}${shareNote}`);
+
+      await update(roomRef, updates);
+    }
+
+    window.skipCurrentEvent = async function () {
+      const players = getPlayersArray();
+      const me = roomState.players[myPlayerId];
+      const tile = roomState.tiles[roomState.pendingEventTile];
+      await update(roomRef, {
+        pendingEventTile: null,
+        acceptedHelpers: {},
+        activeDeal: null,
+        currentTurnIndex: (roomState.currentTurnIndex + 1) % players.length,
+        logs: buildNewLogList(`⏭️ <b>${me.name}</b> ข้ามอีเวนต์ "${tile?.title || ''}"`)
+      });
+    };
+
+    // ==========================================
+    // 5. ตลาดการ์ดตัวละคร (CHARACTER MARKET)
+    // ==========================================
+    window.openMarketModal = function () {
+      document.getElementById('market-modal').classList.remove('hidden');
+      renderMarketModal();
+    };
+
+    window.closeMarketModal = function () {
+      document.getElementById('market-modal').classList.add('hidden');
+    };
+
+    function renderMarketModal() {
+      const players = getPlayersArray();
+      const currentPlayer = players[roomState.currentTurnIndex % players.length];
+      const isMyTurn = currentPlayer && currentPlayer.id === myPlayerId;
+      const me = roomState.players[myPlayerId];
+
+      document.getElementById('market-player-info').innerHTML = `
+        <div class="flex items-center gap-2">
+          <span class="text-xl">${me?.emoji || '🎲'}</span>
+          <span class="font-bold text-white">${me?.name || 'คุณ'}</span>
+          ${!isMyTurn ? '<span class="text-[11px] text-amber-300">(ซื้อได้เฉพาะในเทิร์นของคุณ)</span>' : ''}
+        </div>
+        <div class="font-extrabold text-emerald-400">เงินคงเหลือ: ${formatMoney(me?.money || 0)}</div>
+      `;
+
+      const available = CHARACTERS.filter(c => !getCharOwnerPlayer(c.id));
+      const gridEl = document.getElementById('market-characters-grid');
+
+      if (available.length === 0) {
+        gridEl.innerHTML = `<div class="col-span-full text-center py-8 text-slate-400 text-sm">🎉 การ์ดตัวละครทั้งหมดถูกครอบครองครบแล้ว!</div>`;
+        return;
+      }
+
+      gridEl.innerHTML = available.map(c => {
+        const canBuy = isMyTurn && me && me.money >= c.price;
+        return `
+          <div class="role-card" style="background: ${c.borderGradient};">
+            <div class="role-card-inner card-foil-shine p-2.5" style="background: ${c.cardBg};">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-xs font-bold ${c.textAccent}">${c.emoji} ${c.name}</span>
+                <span class="text-[11px] font-extrabold text-amber-300">${formatMoney(c.price)}</span>
+              </div>
+              <div class="w-full aspect-square rounded-xl overflow-hidden border border-white/20 mb-2 bg-slate-950/50">
+                ${c.svg}
+              </div>
+              <button onclick="buyCharacter('${c.id}')" ${canBuy ? '' : 'disabled'}
+                class="btn-game mt-auto w-full py-2 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 disabled:opacity-40 disabled:cursor-not-allowed">
+                ${!isMyTurn ? 'รอเทิร์นของคุณ' : (me.money >= c.price ? '🛒 ซื้อการ์ดนี้' : 'เงินไม่พอ')}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    window.buyCharacter = async function (charId) {
+      const players = getPlayersArray();
+      const currentPlayer = players[roomState.currentTurnIndex % players.length];
+      if (!currentPlayer || currentPlayer.id !== myPlayerId) {
+        showToast('ซื้อการ์ดได้เฉพาะในเทิร์นของคุณเท่านั้น', 'warning');
+        return;
+      }
+      if (getCharOwnerPlayer(charId)) {
+        showToast('การ์ดนี้มีเจ้าของแล้ว', 'warning');
+        return;
+      }
+      const char = getChar(charId);
+      if (currentPlayer.money < char.price) {
+        showToast('เงินไม่พอสำหรับซื้อการ์ดนี้', 'error');
+        return;
+      }
+
+      await update(roomRef, {
+        [`players/${myPlayerId}/money`]: currentPlayer.money - char.price,
+        [`charOwners/${charId}`]: myPlayerId,
+        logs: buildNewLogList(`🛒 <b>${currentPlayer.name}</b> ซื้อการ์ด <b>${char.emoji} ${char.name}</b> จากตลาด (${formatMoney(char.price)})`)
+      });
+      showToast(`ซื้อการ์ด ${char.name} สำเร็จ!`, 'success');
+    };
+
+    // ==========================================
+    // 6. ระบบเตะผู้เล่น & รีเซ็ตห้อง (HOST ONLY)
+    // ==========================================
+    window.kickPlayer = async function (targetId) {
+      if (!isHost() || targetId === myPlayerId) return;
+
+      const targetPlayer = roomState.players[targetId];
+      if (!targetPlayer) return;
+
+      const players = getPlayersArray();
+      const targetIndex = players.findIndex(p => p.id === targetId);
+      const updates = {};
+
+      // (a) คืนตัวละครทั้งหมดของคนโดนเตะกลับเข้าตลาด (owner: null)
+      getOwnedCharsOfPlayer(targetId).forEach(cid => {
+        updates[`charOwners/${cid}`] = null;
+      });
+
+      // (b) ยกเลิก activeDeal หากเกี่ยวข้องกับคนโดนเตะ
+      if (roomState.activeDeal &&
+        (roomState.activeDeal.fromPlayerId === targetId || roomState.activeDeal.toPlayerId === targetId)) {
+        updates['activeDeal'] = null;
+      }
+
+      // (c) ปรับ currentTurnIndex อย่างปลอดภัยหากกำลังเป็นเทิร์นของคนโดนเตะ
+      const remainingCount = players.length - 1;
+      if (roomState.phase === 'playing') {
+        if (remainingCount <= 0) {
+          updates['phase'] = 'lobby';
+          updates['currentTurnIndex'] = 0;
+          updates['pendingEventTile'] = null;
+        } else {
+          if (targetIndex === roomState.currentTurnIndex) {
+            updates['pendingEventTile'] = null;
+            updates['acceptedHelpers'] = {};
+            updates['currentTurnIndex'] = roomState.currentTurnIndex % remainingCount;
+          } else if (targetIndex < roomState.currentTurnIndex) {
+            updates['currentTurnIndex'] = Math.max(0, roomState.currentTurnIndex - 1);
+          }
+        }
+      }
+
+      // (d) ลบผู้เล่นออกจาก players และ (e) เพิ่มเข้า bannedIds
+      updates[`players/${targetId}`] = null;
+      updates[`bannedIds/${targetId}`] = true;
+      updates['logs'] = buildNewLogList(`🚫 Host เชิญ <b>${targetPlayer.name}</b> ออกจากห้อง (คืนการ์ดกลับเข้าตลาดแล้ว)`);
+
+      await update(roomRef, updates);
+      showToast(`เชิญ ${targetPlayer.name} ออกจากห้องแล้ว`, 'info');
+    };
+
+    window.openResetConfirmModal = function () {
+      if (!isHost()) return;
+      document.getElementById('reset-confirm-modal').classList.remove('hidden');
+    };
+
+    window.closeResetConfirmModal = function () {
+      document.getElementById('reset-confirm-modal').classList.add('hidden');
+    };
+
+    window.confirmResetRoom = async function () {
+      if (!isHost()) return;
+      document.getElementById('reset-confirm-modal').classList.add('hidden');
+      await set(roomRef, createEmptyRoomData());
+      showToast('รีเซ็ตห้องเรียบร้อยแล้ว', 'success');
+    };
+
+    // ==========================================
+    // 7. หน้าจอจบเกม (LEADERBOARD)
+    // ==========================================
+    function renderGameOver() {
+      const players = getPlayersArray().sort((a, b) => {
+        if (b.money !== a.money) return b.money - a.money;
+        return getOwnedCharsOfPlayer(b.id).length - getOwnedCharsOfPlayer(a.id).length;
+      });
+
+      const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣', '6️⃣'];
+      document.getElementById('leaderboard-list').innerHTML = players.map((p, idx) => {
+        const owned = getOwnedCharsOfPlayer(p.id);
+        const charsHtml = owned.map(cid => {
+          const c = getChar(cid);
+          return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg ${c.badgeBg} border ${c.badgeBorder} text-xs">${c.emoji} ${c.name}</span>`;
+        }).join('');
+
+        return `
+          <div class="p-4 rounded-2xl border ${idx === 0 ? 'bg-amber-500/15 border-amber-400' : 'bg-slate-900/70 border-slate-700'} flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="text-2xl shrink-0">${medals[idx]}</div>
+              <div class="min-w-0">
+                <div class="font-bold text-white text-base truncate">${p.name}</div>
+                <div class="flex flex-wrap gap-1 mt-1">${charsHtml}</div>
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-lg font-extrabold text-emerald-400">${formatMoney(p.money)}</div>
+              <div class="text-[11px] text-slate-400">${owned.length} การ์ด</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('gameover-reset-btn').classList.toggle('hidden', !isHost());
+      document.getElementById('gameover-wait-text').classList.toggle('hidden', isHost());
+    }
+  </script>
+</body>
+</html>
