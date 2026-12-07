@@ -1,0 +1,194 @@
+* {
+  font-family: 'Kanit', sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background: radial-gradient(circle at top, #1e293b 0%, #0b1120 100%);
+  color: #f8fafc;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ========================================== */
+/* สไตล์การ์ดตัวละครสะสม (COLLECTIBLE CARDS)   */
+/* ========================================== */
+.role-card {
+  position: relative;
+  border-radius: 1.25rem;
+  padding: 2px;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, opacity 0.2s ease;
+  cursor: pointer;
+  user-select: none;
+}
+
+.role-card:hover:not(.card-disabled) {
+  transform: translateY(-5px) scale(1.02);
+}
+
+.role-card:active:not(.card-disabled) {
+  transform: translateY(-1px) scale(0.99);
+}
+
+.role-card-inner {
+  border-radius: 1.15rem;
+  overflow: hidden;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.card-foil-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.14) 45%,
+    rgba(255, 255, 255, 0.03) 55%,
+    transparent 75%
+  );
+  pointer-events: none;
+}
+
+.card-disabled {
+  cursor: not-allowed;
+  opacity: 0.78;
+}
+
+/* ========================================== */
+/* โครงสร้างกระดาน 10x10 (36 ช่องรอบนอก)      */
+/* ========================================== */
+.board-grid {
+  display: grid;
+  /* ขยายขอบรอบนอกเป็นทรงสี่เหลี่ยมผืนผ้า และลดพื้นที่ตรงกลางลง */
+  grid-template-columns: 1.55fr repeat(8, 0.9fr) 1.55fr;
+  grid-template-rows: 1.55fr repeat(8, 0.9fr) 1.55fr;
+  gap: 0.2rem;
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto;
+}
+
+@media (min-width: 640px) {
+  .board-grid {
+    gap: 0.35rem;
+  }
+}
+
+/* พื้นที่ตรงกลางกระดาน 8x8 */
+.board-center {
+  grid-area: 2 / 2 / 10 / 10;
+}
+
+.board-tile {
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.board-tile:hover {
+  filter: brightness(1.15);
+  z-index: 5;
+}
+
+.tile-cleared {
+  opacity: 0.52;
+  filter: grayscale(40%);
+  border-color: #22c55e !important;
+  background: linear-gradient(135deg, rgba(20, 83, 45, 0.55), rgba(15, 23, 42, 0.9)) !important;
+}
+
+.tile-active {
+  box-shadow: 0 0 0 3px #facc15, 0 0 22px rgba(250, 204, 21, 0.55);
+  transform: scale(1.04);
+  z-index: 10;
+}
+
+@keyframes diceRoll {
+  0% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(-18deg) scale(1.15); }
+  50% { transform: rotate(18deg) scale(0.95); }
+  75% { transform: rotate(-12deg) scale(1.1); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+.rolling {
+  animation: diceRoll 0.3s infinite ease-in-out;
+}
+
+@keyframes tokenPop {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+.token-current {
+  animation: tokenPop 1.2s infinite ease-in-out;
+  box-shadow: 0 0 0 2px #fff, 0 0 8px rgba(255, 255, 255, 0.85);
+}
+
+/* ไฟวิ่งวนรอบกรอบผู้เล่นเมื่อถึงเทิร์น */
+@keyframes spinBorder {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.turn-glow-wrap {
+  position: relative;
+  border-radius: 1rem;
+  padding: 2.5px;
+  overflow: hidden;
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.45);
+  transform: scale(1.02);
+  transition: transform 0.2s ease;
+}
+
+.turn-glow-wrap::before {
+  content: "";
+  position: absolute;
+  inset: -120%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 210deg,
+    #f59e0b 275deg,
+    #fef08a 330deg,
+    #ffffff 350deg,
+    #f59e0b 360deg
+  );
+  animation: spinBorder 2.2s linear infinite;
+  z-index: 0;
+}
+
+.turn-glow-inner {
+  position: relative;
+  z-index: 1;
+  border-radius: calc(1rem - 2.5px);
+  background: #1e293b;
+  height: 100%;
+}
+
+.btn-game {
+  transition: all 0.15s ease;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
+}
+.btn-game:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.5);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.6);
+  border-radius: 999px;
+}
