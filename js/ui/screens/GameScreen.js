@@ -1,107 +1,156 @@
-import { Screen } from '../Screen.js';
+import { BaseScreen } from './BaseScreen.js';
 import { getChar } from '../../models/characters/index.js';
-import { TOTAL_TILES } from '../../config/constants.js';
-import { formatMoney } from '../../utils/helpers.js';
+import { MAX_HAND_SIZE } from '../../config/constants.js';
+import { $, esc, formatMoney, setDice3DFace, toggle } from '../../utils/helpers.js';
 
-/** หน้ากระดานเกม: HUD ผู้เล่น + กระดาน + สถานะกลางกระดาน + โมดอลที่เกี่ยวข้อง */
-export class GameScreen extends Screen {
+/** หน้ากระดานเกม: HUD ผู้เล่น, กระดาน, ลูกเต๋า, แถบการ์ดสกิล และหน้าต่างต่างๆ ที่เกี่ยวข้อง */
+export class GameScreen extends BaseScreen {
   constructor(ctx) {
     super(ctx, 'game-screen');
+
+    // ปุ่มเตะผู้เล่นใน HUD (Host เท่านั้น)
+    $('players-status-bar').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-kick]');
+      if (btn) window.openKickConfirmModal(btn.dataset.kick);
+    });
+  }
+
+  enter() {
+    super.enter();
+  }
+
+  hide() {
+    super.hide();
+    const v = this.views;
+    v.eventModal.hide();
+    v.dealModal.hide();
+    v.marketModal.hide();
+    v.tilePreview.close();
+    v.skillTarget.close();
+    v.skillHand.hide();
   }
 
   render() {
-    const state = this.state;
-    const session = this.session;
-    const views = this.ctx.views;
-    const curPlayer = state.currentPlayer();
-    const tiles = state.tiles;
+    const { state, session, views } = this;
+    toggle($('spectator-banner'), !state.isInRoom());
 
-    this.$('spectator-banner').classList.toggle('hidden', state.isInRoom());
-
-    this.renderPlayersBar(state.players(), curPlayer);
-
-    // วาดกระดาน 36 ช่อง
+    this.renderHud();
+    this.renderCenter();
     views.board.render();
+    views.skillHand.render();
 
-    // สถานะตรงกลางกระดาน
-    const clearedCount = tiles.filter(t => t.cleared).length;
-    const totalCount = tiles.length || TOTAL_TILES;
-    const unclearedCount = totalCount - clearedCount;
-
-    this.$('progress-text').textContent = `${clearedCount} / ${totalCount}`;
-    this.$('progress-bar').style.width = `${Math.round((clearedCount / totalCount) * 100)}%`;
-
-    this.renderEndgameWarning(unclearedCount);
-
-    if (curPlayer) {
-      this.$('current-turn-badge').innerHTML = `${curPlayer.emoji} เทิร์นของ ${curPlayer.name}`;
-    }
-
-    if (!session.isRolling) {
-      this.$('dice-box').textContent = state.data?.lastDice || '🎲';
-    }
-
-    this.$('roll-dice-btn').disabled =
-      !state.isMyTurn() || session.isRolling || state.hasPendingEvent();
-
-    this.$('market-count-badge').textContent = String(state.marketChars().length);
-
-    // หน้าต่างอีเวนต์ / ดีล / ตลาด
     views.eventModal.render();
     views.dealModal.render();
-    views.marketModal.renderIfOpen();
+    views.marketModal.render();
+    views.tilePreview.render();
+    views.skillTarget.render();
   }
 
-  // แถบข้อมูลผู้เล่นด้านบน (แสดงเงินเฉพาะตัวเอง + ไฟวิ่งวนรอบกรอบผู้เล่นที่ถึงเทิร์น)
-  renderPlayersBar(players, curPlayer) {
-    const state = this.state;
-    const myId = this.session.playerId;
+  // ---------- แถบผู้เล่นด้านบน ----------
+  renderHud() {
+    const { state, session } = this;
+    const players = state.players();
+    const turnId = state.currentPlayer()?.id;
+    const isHost = state.isHost();
 
-    this.$('players-status-bar').innerHTML = players.map(p => {
-      const isTurn = curPlayer && curPlayer.id === p.id;
-      const isMe = p.id === myId;
-      const ownedIds = state.ownedCharsOf(p.id);
-      const ownedEmojis = ownedIds.map(cid => getChar(cid)?.emoji || '').join(' ');
-      const moneyHtml = isMe
-        ? `<div class="text-sm sm:text-base font-extrabold text-emerald-400">${formatMoney(p.money)}</div>`
-        : `<div class="text-[11px] sm:text-xs font-semibold text-slate-400">🔒 ซ่อนยอดเงิน</div>`;
+    $('players-status-bar').innerHTML = players.map(p => {
+      const owned = state.ownedCharsOf(p.id).map(cid => {
+        const c = getChar(cid);
+        if (!c) return '';
+        const stopped = state.isCharStopped(cid, p.id);
+        return `<span class="${stopped ? 'stopped' : ''}" title="${esc(c.name)}${stopped ? ' (ถูก Stop)' : ''}">${c.emoji}</span>`;
+      }).join('') || '<span class="text-slate-500 text-[11px]">ไม่มีอาชีพ</span>';
 
-      const kickBtn = (state.isHost() && !isMe)
-        ? `<button onclick="openKickConfirmModal('${p.id}')" class="px-1.5 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/40 text-rose-300 text-[10px] font-bold">เตะ</button>`
+      const kick = isHost && p.id !== session.playerId
+        ? `<button type="button" data-kick="${esc(p.id)}" title="เชิญออกจากห้อง" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-rose-500/20 hover:bg-rose-500/40 text-rose-300 text-[10px] font-bold leading-none">✕</button>`
         : '';
 
-      const cardContent = `
-        <div class="p-2.5 sm:p-3 flex flex-col justify-between gap-1.5 ${isTurn ? 'turn-glow-inner' : 'bg-slate-800/90 border border-slate-700/80 rounded-2xl h-full'}">
-          <div class="flex items-center justify-between gap-1.5">
-            <div class="flex items-center gap-1.5 min-w-0">
-              <span class="w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-xs sm:text-sm shrink-0" style="background:${p.color}">${p.emoji}</span>
-              <span class="text-xs sm:text-sm font-bold text-white truncate">${p.name}</span>
-            </div>
-            ${kickBtn}
+      return `
+        <div class="player-card ${p.id === turnId ? 'turn' : ''}" style="--c:${esc(p.color)}">
+          ${kick}
+          <div class="flex items-center gap-1.5 pr-5">
+            <span class="text-lg leading-none">${esc(p.emoji)}</span>
+            <span class="text-xs font-bold text-white truncate">${esc(p.name)}</span>
+            ${state.data.hostId === p.id ? '<span class="text-[11px]" title="หัวหน้าห้อง">👑</span>' : ''}
           </div>
-          <div class="flex items-center justify-between gap-1 pt-1 border-t border-slate-700/60">
-            ${moneyHtml}
-            <div class="text-base sm:text-xl leading-none" title="การ์ดตัวละครที่ถืออยู่">${ownedEmojis || '—'}</div>
+          ${p.id === session.playerId
+            ? `<div class="text-sm font-extrabold text-emerald-400 mt-0.5">${formatMoney(p.money)}</div>`
+            : '<div class="text-sm font-extrabold text-slate-500 mt-0.5" title="เงินของผู้เล่นอื่นถูกซ่อนไว้">฿ ???</div>'}
+          <div class="flex items-center justify-between mt-0.5 text-sm">
+            <span class="flex gap-0.5">${owned}</span>
+            <span class="text-[11px] text-indigo-300 font-bold" title="การ์ดสกิลบนมือ">🃏${state.handOf(p.id).length}/${MAX_HAND_SIZE}</span>
           </div>
-        </div>
-      `;
-
-      return isTurn
-        ? `<div class="turn-glow-wrap">${cardContent}</div>`
-        : `<div>${cardContent}</div>`;
+          ${p.id === session.playerId ? '<div class="text-[10px] text-amber-300 font-semibold">คุณ</div>' : ''}
+        </div>`;
     }).join('');
   }
 
-  // แบนเนอร์แจ้งเตือนอีเวนต์พิเศษช่วงท้ายเกม (เหลือ 2-6 ช่อง)
-  renderEndgameWarning(unclearedCount) {
-    const banner = this.$('endgame-warning-banner');
-    if (unclearedCount >= 2 && unclearedCount <= 6) {
-      const dangerMax = 7 - unclearedCount;
-      const dangerNums = Array.from({ length: dangerMax }, (_, idx) => idx + 1).join(', ');
-      banner.classList.remove('hidden');
-      banner.textContent = `⚠️ เหลือ ${unclearedCount} ช่อง: ทอยได้ ${dangerNums} จบเกมทันที!`;
+  // ---------- กลางกระดาน: ความคืบหน้า / เทิร์น / ลูกเต๋า ----------
+  renderCenter() {
+    const { state, session } = this;
+    const tiles = state.tiles;
+    const cleared = tiles.filter(t => t.cleared).length;
+    const total = tiles.length || 36;
+    const uncleared = total - cleared;
+
+    $('progress-text').textContent = `${cleared} / ${total}`;
+    $('progress-bar').style.width = `${Math.round((cleared / total) * 100)}%`;
+
+    // เตือนอีเวนต์พิเศษช่วงท้ายเกม (เหลือ 2-6 ช่อง ทอยเลขต่ำแล้วจบเกมทันที)
+    const warn = $('endgame-warning-banner');
+    if (uncleared >= 2 && uncleared <= 6) {
+      const dangerMax = 7 - uncleared;
+      warn.textContent = `⚠️ เหลือ ${uncleared} ช่อง! ทอยได้ 1${dangerMax > 1 ? `–${dangerMax}` : ''} = จบเกมทันที`;
+      toggle(warn, true);
+    } else if (uncleared === 1) {
+      warn.textContent = '🏁 ช่องสุดท้าย! เดินตรงไปเคลียร์เพื่อจบเกม';
+      toggle(warn, true);
     } else {
-      banner.classList.add('hidden');
+      toggle(warn, false);
+    }
+
+    // ป้ายเทิร์น
+    const cur = state.currentPlayer();
+    let badge = cur ? `${esc(cur.emoji)} ตาของ ${esc(cur.name)}${cur.id === session.playerId ? ' (คุณ)' : ''}` : '—';
+    if (state.hasPendingEvent()) {
+      const ownerId = state.data.eventOwnerId || cur?.id;
+      const owner = state.playerById(ownerId);
+      badge = `⚡ ${esc(owner?.name || '...')} กำลังจัดการอีเวนต์ #${state.pendingEventTile + 1}`;
+      const missingIds = state.missingEventChars();
+      const missing = missingIds.map(cid => getChar(cid)?.emoji || '').join('');
+      const offerCount = missingIds.reduce((n, cid) => n + state.proxyOffersFor(cid).length, 0);
+      badge += missing ? ` · ขาด ${missing}${offerCount ? ` · 🎭×${offerCount}` : ''}` : ' · ครบแล้ว ✅';
+    }
+    $('current-turn-badge').innerHTML = badge;
+
+    this.syncDice();
+
+    const rolling = state.data?.lastDice === 'rolling';
+    $('roll-dice-btn').disabled = !(state.isMyTurn() && !state.hasPendingEvent() && !rolling && !session.isRolling);
+    $('market-count-badge').textContent = String(state.marketChars().length);
+  }
+
+  /** ลูกเต๋าของทุกคนต้องตรงกัน: อ่านผลและสถานะ "กำลังทอย" จาก lastDice ในห้อง */
+  syncDice() {
+    const last = this.state.data?.lastDice;
+    const rolling = last === 'rolling';
+    const cube = $('dice-cube');
+    const shadow = $('dice-shadow');
+    const label = $('dice-result-label');
+
+    cube.classList.toggle('rolling', rolling);
+    shadow.classList.toggle('rolling', rolling);
+
+    if (rolling) {
+      label.textContent = 'กำลังทอย...';
+      return;
+    }
+    const m = /\((\d)\)/.exec(last || '');
+    if (m) {
+      setDice3DFace(Number(m[1]));
+      label.textContent = `ทอยได้ ${m[1]}`;
+    } else {
+      label.textContent = 'พร้อมทอย';
     }
   }
 }

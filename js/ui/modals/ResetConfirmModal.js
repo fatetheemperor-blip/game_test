@@ -1,13 +1,19 @@
-import { Modal } from '../Modal.js';
+import { BaseView } from '../BaseView.js';
+import { $ } from '../../utils/helpers.js';
 
-/** หน้าต่างยืนยันรีเซ็ตห้อง (เฉพาะ Host) */
-export class ResetConfirmModal extends Modal {
+/** ยืนยันการรีเซ็ตห้อง (Host) */
+export class ResetConfirmModal extends BaseView {
   constructor(ctx) {
-    super(ctx, 'reset-confirm-modal');
+    super(ctx);
+    this.el = $('reset-confirm-modal');
   }
 
   open() {
     if (!this.state.isHost()) return;
-    super.open();
+    this.el.classList.remove('hidden');
+  }
+
+  close() {
+    this.el.classList.add('hidden');
   }
 }

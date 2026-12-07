@@ -5,7 +5,7 @@ import { Medic } from './Medic.js';
 import { Diplomat } from './Diplomat.js';
 import { Explorer } from './Explorer.js';
 
-// ลำดับในอาร์เรย์นี้คือลำดับการ์ดที่แสดงในล็อบบี้
+/** ตัวละครทั้ง 6 อาชีพ (ลำดับเดียวกับการ์ดตัวแทนใน data/skillCards.js) */
 export const CHARACTERS = [
   new Engineer(),
   new Banker(),
@@ -15,6 +15,7 @@ export const CHARACTERS = [
   new Explorer()
 ];
 
-export function getChar(charId) {
-  return CHARACTERS.find(c => c.id === charId);
+/** หาตัวละครจาก id (คืน undefined ถ้าไม่พบ) */
+export function getChar(id) {
+  return CHARACTERS.find(c => c.id === id);
 }

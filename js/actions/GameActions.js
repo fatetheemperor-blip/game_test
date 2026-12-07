@@ -1,8 +1,12 @@
 import { BaseActions } from './BaseActions.js';
 import { TileFactory } from '../core/TileFactory.js';
 import { generateRandomMarketPrices } from '../core/roomFactory.js';
-import { STARTING_MONEY } from '../config/constants.js';
-import { formatMoney } from '../utils/helpers.js';
+import { STARTING_MONEY, STARTING_HAND_SIZE } from '../config/constants.js';
+import { formatMoney, setDice3DFace } from '../utils/helpers.js';
+import { drawRandomSkillCards } from '../data/skillCards.js';
+import {
+  advanceTurn, eventOwnerIdOf, hasPendingEventIn, isCharStoppedIn, isValidHelperIn
+} from '../core/turnLogic.js';
 
 const DICE_FACES = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
 
@@ -20,6 +24,7 @@ export class GameActions extends BaseActions {
   // ---------- เริ่มเกม ----------
   async startGame() {
     if (!this.state.isHost()) return;
+    if (this.state.phase !== 'lobby') return; // กันกดซ้ำแล้วสร้างกระดานใหม่ทับเกมที่กำลังเล่น
     const players = this.state.players();
     if (players.length < 1) {
       this.toast.show('ต้องมีผู้เล่นอย่างน้อย 1 คนเพื่อเริ่มเกม', 'warning');
@@ -33,26 +38,34 @@ export class GameActions extends BaseActions {
 
     const tiles = TileFactory.generate();
 
-    // รีเซ็ตเงินและตำแหน่งผู้เล่นทุกคนไปที่ช่อง 0
+    // รีเซ็ตเงิน, ตำแหน่งผู้เล่น และแจกการ์ดสกิลเริ่มต้นคนละ 5 ใบ
     const updatedPlayers = {};
+    const playerHands = {};
     players.forEach(p => {
       updatedPlayers[p.id] = { ...p, money: STARTING_MONEY, position: 0 };
+      playerHands[p.id] = drawRandomSkillCards(STARTING_HAND_SIZE);
     });
 
     try {
       await this.repo.update({
         phase: 'playing',
         players: updatedPlayers,
+        playerHands,
         tiles,
         marketPrices: generateRandomMarketPrices(),
         currentTurnIndex: 0,
         lastDice: '🎲',
         pendingEventTile: null,
+        eventOwnerId: null,
         acceptedHelpers: {},
         activeDeal: null,
+        usedProxyChars: {},
+        proxyOffers: {},
+        stoppedChars: {},
+        lastSkillLog: null,
         gameOverReason: null
       });
-      this.toast.show('เริ่มเกมแล้ว! ทอยลูกเต๋าเพื่อเริ่มออกเดินทาง', 'success');
+      this.toast.show('เริ่มเกมแล้ว! แจกการ์ดสกิลคนละ 5 ใบ ทอยลูกเต๋าได้เลย', 'success');
     } catch (err) {
       console.error('startGame error:', err);
       this.toast.show('เริ่มเกมไม่สำเร็จ', 'error');
@@ -68,30 +81,34 @@ export class GameActions extends BaseActions {
     }
 
     this.session.isRolling = true;
-    const diceBox = document.getElementById('dice-box');
-    const rollBtn = document.getElementById('roll-dice-btn');
-    rollBtn.disabled = true;
-    diceBox.classList.add('rolling');
+    const diceCube = document.getElementById('dice-cube');
+    const diceShadow = document.getElementById('dice-shadow');
+    const diceLabel = document.getElementById('dice-result-label');
 
-    let ticks = 0;
-    const rollInterval = setInterval(() => {
-      diceBox.textContent = DICE_FACES[Math.floor(Math.random() * 6)];
-      ticks++;
-      if (ticks >= 10) {
-        clearInterval(rollInterval);
-        this.finishDiceRoll();
-      }
-    }, 70);
+    if (diceCube) diceCube.classList.add('rolling');
+    if (diceShadow) diceShadow.classList.add('rolling');
+    if (diceLabel) diceLabel.textContent = 'กำลังทอย...';
+
+    const rollBtn = document.getElementById('roll-dice-btn');
+    if (rollBtn) rollBtn.disabled = true;
+
+    this.repo.update({ lastDice: 'rolling' }).catch(() => {});
+
+    setTimeout(() => {
+      this.finishDiceRoll();
+    }, 800);
   }
 
   async finishDiceRoll() {
     const session = this.session;
-    const diceBox = document.getElementById('dice-box');
-    diceBox.classList.remove('rolling');
+    const diceCube = document.getElementById('dice-cube');
+    const diceShadow = document.getElementById('dice-shadow');
+    if (diceCube) diceCube.classList.remove('rolling');
+    if (diceShadow) diceShadow.classList.remove('rolling');
 
     const rolled = Math.floor(Math.random() * 6) + 1;
     const diceFace = DICE_FACES[rolled - 1];
-    diceBox.textContent = diceFace;
+    setDice3DFace(rolled);
 
     const me = this.state.me();
     const tiles = this.state.tiles;
@@ -118,8 +135,12 @@ export class GameActions extends BaseActions {
             phase: 'gameover',
             lastDice: `${diceFace} (${rolled})`,
             pendingEventTile: null,
+            eventOwnerId: null,
             acceptedHelpers: {},
             activeDeal: null,
+            usedProxyChars: {},
+            proxyOffers: {},
+            stoppedChars: {},
             gameOverReason: {
               type: 'sudden_death',
               playerName: me.name,
@@ -161,8 +182,12 @@ export class GameActions extends BaseActions {
         [`players/${session.playerId}/position`]: pos,
         lastDice: `${diceFace} (${rolled})`,
         pendingEventTile: pos,
+        eventOwnerId: session.playerId,
         acceptedHelpers: {},
-        activeDeal: null
+        activeDeal: null,
+        usedProxyChars: {},
+        proxyOffers: {},
+        stoppedChars: {}
       });
       this.toast.show(
         unclearedCount === 1
@@ -178,86 +203,62 @@ export class GameActions extends BaseActions {
     }
   }
 
-  // เปลี่ยนเทิร์นถัดไป + สุ่มราคาตัวละครในตลาดใหม่สำหรับตาถัดไป
-  async advanceToNextTurn(updatedTiles = null, updatedPlayers = null) {
-    const players = this.state.players();
-    if (players.length === 0) return;
-
-    const tiles = updatedTiles || this.state.tiles;
-    const allCleared = tiles.length > 0 && tiles.every(t => t.cleared);
-
-    if (allCleared) {
-      const payload = {
-        phase: 'gameover',
-        pendingEventTile: null,
-        acceptedHelpers: {},
-        activeDeal: null,
-        gameOverReason: { type: 'all_cleared' }
-      };
-      if (updatedTiles) payload.tiles = updatedTiles;
-      if (updatedPlayers) payload.players = updatedPlayers;
-      await this.repo.update(payload);
-      return;
-    }
-
-    const nextTurnIndex = ((this.state.data?.currentTurnIndex || 0) + 1) % players.length;
-    const payload = {
-      currentTurnIndex: nextTurnIndex,
-      marketPrices: generateRandomMarketPrices(),
-      pendingEventTile: null,
-      acceptedHelpers: {},
-      activeDeal: null
-    };
-    if (updatedTiles) payload.tiles = updatedTiles;
-    if (updatedPlayers) payload.players = updatedPlayers;
-
-    await this.repo.update(payload);
-  }
-
-  // ---------- เคลียร์ / ข้ามอีเวนต์ ----------
+  // ---------- เคลียร์ / ข้ามอีเวนต์ (ทำเป็น transaction เดียว: จ่ายเงิน + ปิดช่อง + เปลี่ยนเทิร์น) ----------
   async completePendingEvent() {
-    if (!this.state.isMyTurn()) return;
-    const tileIdx = this.state.pendingEventTile;
-    if (tileIdx === null || tileIdx === undefined) return;
-
+    // เช็กเบื้องต้นฝั่ง client (รองรับกรณีโดนการ์ด "แย่งดีล") แล้วตรวจซ้ำใน transaction
+    if (!this.state.isEventOwner()) return;
     const myId = this.session.playerId;
-    const tiles = [...this.state.tiles];
-    const tile = tiles[tileIdx];
-    if (!tile || tile.cleared) return;
-
-    const myChars = this.state.ownedCharsOf(myId);
-    const helpers = this.state.data?.acceptedHelpers || {};
-
-    // ตรวจสอบว่ามีตัวละครครบทุกตัวที่อีเวนต์ต้องการ
-    const hasAll = (tile.requiredChars || []).every(cid => myChars.includes(cid) || Boolean(helpers[cid]));
-    if (!hasAll) {
-      this.toast.show('ยังขาดตัวละครที่จำเป็นสำหรับอีเวนต์นี้', 'warning');
-      return;
-    }
-
-    const playersCopy = JSON.parse(JSON.stringify(this.state.data?.players || {}));
-    const totalReward = Number(tile.reward || 0);
-    let sharedTotal = 0;
-
-    // แบ่งเงินรางวัลให้เพื่อนที่ตกลงดีลไว้
-    Object.values(helpers).forEach(h => {
-      const share = Math.round((totalReward * Number(h.percent || 0)) / 100);
-      sharedTotal += share;
-      if (playersCopy[h.helperId]) {
-        playersCopy[h.helperId].money = Number(playersCopy[h.helperId].money || 0) + share;
-      }
-    });
-
-    const myNetReward = Math.max(0, totalReward - sharedTotal);
-    if (playersCopy[myId]) {
-      playersCopy[myId].money = Number(playersCopy[myId].money || 0) + myNetReward;
-    }
-
-    tiles[tileIdx] = { ...tile, cleared: true };
+    let netReward = 0;
 
     try {
-      await this.advanceToNextTurn(tiles, playersCopy);
-      this.toast.show(`เคลียร์อีเวนต์สำเร็จ! คุณได้รับสุทธิ ${formatMoney(myNetReward)}`, 'success');
+      const { committed, errMsg } = await this.tx((room, fail) => {
+        netReward = 0;
+        if (room.phase !== 'playing' || !hasPendingEventIn(room) || eventOwnerIdOf(room) !== myId) {
+          return fail('สถานะอีเวนต์เปลี่ยนไปแล้ว กรุณาตรวจสอบอีกครั้ง');
+        }
+        const tileIdx = room.pendingEventTile;
+        const tile = room.tiles?.[tileIdx];
+        if (!tile || tile.cleared) return fail('อีเวนต์ช่องนี้ถูกเคลียร์ไปแล้ว');
+
+        const owners = room.charOwners || {};
+        const helpers = room.acceptedHelpers || {};
+        const proxies = room.usedProxyChars || {};
+
+        // เพื่อนที่ตกลงดีลไว้ ต้องยังอยู่ในห้อง และ (ยังถืออาชีพนั้นโดยไม่โดน Stop) หรือ (เป็นผู้วางการ์ดตัวแทนเสนอไว้)
+        const validHelper = (cid) => isValidHelperIn(room, cid);
+        const hasPermanent = (cid) => owners[cid] === myId && !isCharStoppedIn(room, cid, myId);
+
+        const covered = (tile.requiredChars || []).every(cid =>
+          hasPermanent(cid) || validHelper(cid) || Boolean(proxies[cid]));
+        if (!covered) return fail('ยังขาดตัวละครที่จำเป็นสำหรับอีเวนต์นี้');
+
+        // แบ่งเงินรางวัลให้เพื่อนที่ช่วยจริงเท่านั้น
+        const totalReward = Number(tile.reward || 0);
+        let sharedTotal = 0;
+        const payouts = [];
+        (tile.requiredChars || []).forEach(cid => {
+          if (!validHelper(cid)) return;
+          const h = helpers[cid];
+          const share = Math.max(0, Math.round(Number(h.amount || 0)));
+          sharedTotal += share;
+          payouts.push([h.helperId, share]);
+        });
+        if (sharedTotal > totalReward) return fail('ส่วนแบ่งรวมเกินเงินรางวัล ไม่สามารถเคลียร์ได้');
+
+        payouts.forEach(([pid, share]) => {
+          room.players[pid].money = Number(room.players[pid].money || 0) + share;
+        });
+        netReward = totalReward - sharedTotal;
+        room.players[myId].money = Number(room.players[myId].money || 0) + netReward;
+        room.tiles[tileIdx].cleared = true;
+
+        advanceTurn(room); // ปิดอีเวนต์ + เปลี่ยนเทิร์น (หรือจบเกมถ้าเคลียร์ครบ)
+        return room;
+      });
+
+      if (errMsg) this.toast.show(errMsg, 'warning');
+      else if (committed) this.toast.show(`เคลียร์อีเวนต์สำเร็จ! คุณได้รับสุทธิ ${formatMoney(netReward)}`, 'success');
+      else this.toast.show('เกิดข้อผิดพลาดในการเคลียร์อีเวนต์', 'error');
     } catch (err) {
       console.error('completePendingEvent error:', err);
       this.toast.show('เกิดข้อผิดพลาดในการเคลียร์อีเวนต์', 'error');
@@ -265,10 +266,18 @@ export class GameActions extends BaseActions {
   }
 
   async skipPendingEvent() {
-    if (!this.state.isMyTurn()) return;
+    if (!this.state.isEventOwner()) return;
+    const myId = this.session.playerId;
     try {
-      await this.advanceToNextTurn();
-      this.toast.show('ข้ามเทิร์นไปยังผู้เล่นคนถัดไป', 'info');
+      const { committed, errMsg } = await this.tx((room, fail) => {
+        if (room.phase !== 'playing' || !hasPendingEventIn(room) || eventOwnerIdOf(room) !== myId) {
+          return fail('สถานะอีเวนต์เปลี่ยนไปแล้ว กรุณาตรวจสอบอีกครั้ง');
+        }
+        advanceTurn(room);
+        return room;
+      });
+      if (errMsg) this.toast.show(errMsg, 'warning');
+      else if (committed) this.toast.show('ข้ามเทิร์นไปยังผู้เล่นคนถัดไป', 'info');
     } catch (err) {
       console.error('skipPendingEvent error:', err);
     }

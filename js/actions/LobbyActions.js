@@ -1,5 +1,6 @@
 import { BaseActions } from './BaseActions.js';
 import { createEmptyRoomData } from '../core/roomFactory.js';
+import { removePlayerFromRoom } from '../core/turnLogic.js';
 import { PLAYER_COLORS, PLAYER_EMOJIS, MAX_PLAYERS, STARTING_MONEY } from '../config/constants.js';
 
 /** เข้า/ออกห้อง, ตั้งชื่อ, เลือกการ์ดตัวละครในล็อบบี้ */
@@ -83,16 +84,7 @@ export class LobbyActions extends BaseActions {
     try {
       await this.repo.transaction((room) => {
         if (!room || !room.players || !room.players[myId]) return room;
-        delete room.players[myId];
-        if (room.charOwners) {
-          Object.keys(room.charOwners).forEach(cid => {
-            if (room.charOwners[cid] === myId) delete room.charOwners[cid];
-          });
-        }
-        const remaining = Object.values(room.players).sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
-        if (room.hostId === myId) {
-          room.hostId = remaining.length > 0 ? remaining[0].id : null;
-        }
+        removePlayerFromRoom(room, myId); // ดูแลตัวละคร/การ์ด/เทิร์น/Host ให้ครบ
         return room;
       });
       this.toast.show('ออกจากห้องเรียบร้อยแล้ว', 'info');

@@ -13,3 +13,8 @@ export const STORAGE_KEYS = {
   playerId: 'deal_dice_player_id',
   playerName: 'deal_dice_player_name'
 };
+
+export const STARTING_HAND_SIZE = 5; // เริ่มเกมแจกคนละ 5 ใบ
+export const MAX_HAND_SIZE = 10;     // ถือได้สูงสุด 10 ใบ (ครบ 10 ใบล็อกไม่ให้จั่ว)
+export const DRAW_CARD_COUNT = 2;    // เลือกจั่วแทนดีลได้ครั้งละ 2 ใบ
+export const STEAL_STAFF_REQUIRED = 3; // ต้องใช้การ์ดขโมยพนักงาน 3 ใบ

@@ -16,6 +16,7 @@ export class LocalSession {
     this.pendingKickPlayerId = null;
     this.pendingDealCharId = null;
     this.pendingDealPlayerId = null;
+    this.pendingDealViaCard = false; // true = ดีลนี้ขอใช้ "การ์ดตัวแทน" ที่เพื่อนวางเสนอไว้
     this.nicknameDebounceTimer = null;
   }
 

@@ -1,5 +1,6 @@
 import { BaseActions } from './BaseActions.js';
 import { createEmptyRoomData } from '../core/roomFactory.js';
+import { removePlayerFromRoom } from '../core/turnLogic.js';
 
 /** สิทธิ์ของหัวหน้าห้อง: เตะผู้เล่น / รีเซ็ตห้อง */
 export class HostActions extends BaseActions {
@@ -21,22 +22,8 @@ export class HostActions extends BaseActions {
         if (!room) return room;
         if (!room.bannedIds) room.bannedIds = {};
         room.bannedIds[targetId] = true;
-
-        if (room.players && room.players[targetId]) {
-          delete room.players[targetId];
-        }
-        if (room.charOwners) {
-          Object.keys(room.charOwners).forEach(cid => {
-            if (room.charOwners[cid] === targetId) {
-              delete room.charOwners[cid];
-            }
-          });
-        }
-
-        const remaining = Object.values(room.players || {});
-        room.currentTurnIndex = remaining.length > 0
-          ? (room.currentTurnIndex || 0) % remaining.length
-          : 0;
+        // ลบผู้เล่น + ปรับเทิร์น + ปิดอีเวนต์ที่ค้างอยู่ (ถ้าเป็นเจ้าของ) ในที่เดียว
+        removePlayerFromRoom(room, targetId);
         return room;
       });
       this.toast.show('เชิญผู้เล่นออกจากห้องแล้ว', 'info');

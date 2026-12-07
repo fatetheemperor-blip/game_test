@@ -1,49 +1,59 @@
-import { Modal } from '../Modal.js';
-import { formatMoney } from '../../utils/helpers.js';
+import { BaseView } from '../BaseView.js';
+import { $, esc, formatMoney, uniqueSvg } from '../../utils/helpers.js';
 
-/** หน้าต่างตลาดตัวละคร */
-export class MarketModal extends Modal {
+/** ตลาดตัวละคร: ซื้อการ์ดอาชีพที่ยังไม่มีเจ้าของ ในเทิร์นของตัวเองเท่านั้น */
+export class MarketModal extends BaseView {
   constructor(ctx) {
-    super(ctx, 'market-modal');
+    super(ctx);
+    this.el = $('market-modal');
+    this.isOpen = false;
+
+    $('market-cards-list').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-char-id]');
+      if (btn && !btn.disabled) window.buyCharacterFromMarket(btn.dataset.charId);
+    });
+  }
+
+  open() {
+    this.isOpen = true;
+    this.render();
+  }
+
+  close() {
+    this.isOpen = false;
+    this.el.classList.add('hidden');
+  }
+
+  hide() {
+    this.close();
   }
 
   render() {
-    const state = this.state;
-    const marketChars = state.marketChars();
-    const listEl = this.$('market-cards-list');
+    if (!this.isOpen) return;
+    const { state } = this;
+    this.el.classList.remove('hidden');
+
     const me = state.me();
+    const canBuy = state.isMyTurn();
+    const market = state.marketChars();
 
-    if (marketChars.length === 0) {
-      listEl.innerHTML = `<div class="col-span-full text-center py-8 text-sm text-slate-400">ไม่มีการ์ดเหลือในตลาดแล้ว</div>`;
-      return;
-    }
-
-    listEl.innerHTML = marketChars.map(c => {
+    $('market-cards-list').innerHTML = market.map(c => {
       const price = state.marketPrice(c.id);
-      const canBuy = state.isMyTurn() && me && (me.money || 0) >= price;
-      let priceBadge = `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-bold">🟡 ราคากลาง</span>`;
-      if (price <= 1200) {
-        priceBadge = `<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">🟢 ตานี้ถูก!</span>`;
-      } else if (price >= 1800) {
-        priceBadge = `<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-bold">🔴 ตานี้แพง!</span>`;
-      }
-
+      const afford = (me?.money || 0) >= price;
+      const disabled = !canBuy || !afford;
+      const label = !canBuy ? 'ซื้อได้ในเทิร์นของคุณ' : afford ? `ซื้อ ${formatMoney(price)}` : `เงินไม่พอ (${formatMoney(price)})`;
       return `
-        <div class="bg-slate-900/85 border border-slate-700 rounded-2xl p-3.5 flex flex-col justify-between gap-2.5">
-          <div>
-            <div class="flex items-center justify-between gap-2 mb-1.5">
-              <span class="text-3xl">${c.emoji}</span>
-              ${priceBadge}
+        <div class="rounded-2xl p-[2px]" style="background:${c.borderGradient}">
+          <div class="rounded-[14px] p-2.5 flex gap-2.5 items-center h-full" style="background:${c.cardBg}">
+            <div class="w-16 h-16 rounded-xl overflow-hidden shrink-0 border border-white/10">${uniqueSvg(c.svg)}</div>
+            <div class="min-w-0 flex-1">
+              <div class="text-sm font-extrabold text-white">${c.emoji} ${esc(c.name)}</div>
+              <div class="text-[10px] text-slate-300 leading-tight mb-1.5">${esc(c.trait)}</div>
+              <button type="button" data-char-id="${c.id}" ${disabled ? 'disabled' : ''}
+                class="mini-btn amber">${label}</button>
             </div>
-            <div class="text-base font-extrabold text-white">${c.name}</div>
-            <div class="text-xs text-slate-400 mt-0.5">${c.trait}</div>
           </div>
-          <button onclick="buyCharacterFromMarket('${c.id}')" ${!canBuy ? 'disabled' : ''}
-            class="btn-game w-full py-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-extrabold text-xs disabled:opacity-40 disabled:cursor-not-allowed">
-            🛒 ซื้อราคา ${formatMoney(price)}
-          </button>
-        </div>
-      `;
-    }).join('');
+        </div>`;
+    }).join('') || '<div class="col-span-full text-center text-sm text-slate-400 py-6">ตัวละครทุกใบมีเจ้าของแล้ว</div>';
   }
 }

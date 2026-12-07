@@ -1,7 +1,7 @@
-import { Screen } from '../Screen.js';
+import { BaseScreen } from './BaseScreen.js';
 
-/** หน้าจอแจ้งเตือนเมื่อถูกเตะออกจากห้อง (เนื้อหาเป็น HTML คงที่ ไม่ต้องวาดเพิ่ม) */
-export class BannedScreen extends Screen {
+/** หน้าแจ้งว่าถูกเชิญออกจากห้อง */
+export class BannedScreen extends BaseScreen {
   constructor(ctx) {
     super(ctx, 'banned-screen');
   }

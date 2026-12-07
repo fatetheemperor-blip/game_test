@@ -1,182 +1,241 @@
-import { Modal } from '../Modal.js';
+import { BaseView } from '../BaseView.js';
 import { getChar } from '../../models/characters/index.js';
-import { formatMoney } from '../../utils/helpers.js';
+import { SKILL_CARDS } from '../../data/skillCards.js';
+import { MAX_HAND_SIZE } from '../../config/constants.js';
+import { $, esc, formatMoney } from '../../utils/helpers.js';
 
 /**
- * หน้าต่างอีเวนต์เมื่อเดินตกช่อง (แสดงเฉพาะเครื่องของผู้เล่นที่ถึงเทิร์น)
- * รวมกล่องเลือกเปอร์เซ็นต์เสนอดีลไว้ด้วย
+ * หน้าต่างอีเวนต์ของเจ้าของอีเวนต์ (ผู้ที่เดินตกช่อง หรือผู้ที่แย่งดีลมา)
+ * แสดงตัวละครที่ต้องใช้ ใครช่วยได้/ขาดอะไร และปุ่มเคลียร์ / จั่วการ์ด / ข้าม
  */
-export class EventModal extends Modal {
+export class EventModal extends BaseView {
   constructor(ctx) {
-    super(ctx, 'event-modal');
+    super(ctx);
+    this.el = $('event-modal');
+    this.wasOpen = false;
+
+    $('event-modal-reqs').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-act]');
+      if (!btn || btn.disabled) return;
+      const { act, char, owner, uid, via } = btn.dataset;
+      if (act === 'deal') this.openDealOfferBox(char, owner, via === '1');
+      else if (act === 'proxy') window.useProxyCard(uid);
+      else if (act === 'buy') window.buyCharacterFromMarket(char);
+    });
   }
 
-  // ---------- กล่องเสนอดีล ----------
-  openDealOfferBox(charId, ownerId) {
-    const state = this.state;
-    if (!state.isMyTurn()) return;
-    const tile = state.tiles[state.pendingEventTile];
-    const targetPlayer = state.playerById(ownerId);
-    const char = getChar(charId);
-    if (!tile || !targetPlayer || !char) return;
-
-    this.session.pendingDealCharId = charId;
-    this.session.pendingDealPlayerId = ownerId;
-
-    const committed = state.committedDealPercent();
-    const maxAvailable = Math.max(5, 95 - committed);
-    const defaultPercent = Math.min(20, maxAvailable);
-
-    const slider = this.$('deal-offer-slider');
-    slider.max = String(maxAvailable);
-    slider.value = String(defaultPercent);
-
-    this.$('deal-offer-target-label').textContent =
-      `เสนอส่วนแบ่งให้ ${targetPlayer.emoji} ${targetPlayer.name} (${char.emoji} ${char.name})`;
-    this.$('deal-offer-box').classList.remove('hidden');
-
-    this.updateDealSlider(defaultPercent);
+  shouldShow() {
+    const s = this.state;
+    return s.phase === 'playing' && s.isInRoom() && s.hasPendingEvent() && s.isEventOwner();
   }
 
-  updateDealSlider(val) {
-    const state = this.state;
-    const percent = Number(val || 20);
+  hide() {
+    this.el.classList.add('hidden');
+    if (this.wasOpen) this.resetLocal();
+    this.wasOpen = false;
+  }
+
+  resetLocal() {
+    this.session.pendingDealCharId = null;
+    this.session.pendingDealPlayerId = null;
+    this.session.pendingDealViaCard = false;
+    $('deal-offer-box').classList.add('hidden');
+  }
+
+  /** สถานะของแต่ละอาชีพที่อีเวนต์ต้องการ (สอดคล้องกับเงื่อนไขใน GameActions.completePendingEvent) */
+  coverage(cid) {
+    const { state } = this;
+    const d = state.data;
+    const myId = this.session.playerId;
+    const ownerId = d.charOwners?.[cid] || null;
+
+    if (ownerId === myId && !state.isCharStopped(cid, myId)) return { ok: true, kind: 'own' };
+    const proxy = d.usedProxyChars?.[cid];
+    if (proxy) return { ok: true, kind: 'proxy', by: proxy.usedByName };
+    const h = d.acceptedHelpers?.[cid];
+    if (h && state.isHelperValid(cid)) {
+      return { ok: true, kind: 'helper', name: h.helperName, amount: Number(h.amount || 0), viaProxy: Boolean(h.viaProxy) };
+    }
+    return { ok: false, kind: ownerId === myId ? 'stopped_own' : 'missing', ownerId };
+  }
+
+  render() {
+    if (!this.shouldShow()) {
+      this.hide();
+      return;
+    }
+    if (!this.wasOpen) {
+      this.wasOpen = true;
+      this.resetLocal();
+    }
+    this.el.classList.remove('hidden');
+
+    const { state, session } = this;
+    const d = state.data;
+    const myId = session.playerId;
+    const idx = state.pendingEventTile;
+    const tile = state.tiles[idx];
+    if (!tile) return;
+    const reward = Number(tile.reward || 0);
+
+    $('event-modal-badge').textContent = `ช่อง #${idx + 1}`;
+    $('event-modal-reward').textContent = formatMoney(reward);
+    $('event-modal-title').textContent = tile.title;
+    $('event-modal-desc').textContent = tile.desc;
+
+    const myProxyCards = state.myHand().filter(c => SKILL_CARDS[c.type]?.category === 'proxy');
+    const me = state.me();
+    const deal = d.activeDeal;
+    let allCovered = true;
+
+    const rows = (tile.requiredChars || []).map(cid => {
+      const ch = getChar(cid);
+      if (!ch) return '';
+      const cov = this.coverage(cid);
+      if (!cov.ok) allCovered = false;
+
+      let status = '';
+      let actions = '';
+      let offersHtml = '';
+
+      if (cov.kind === 'own') {
+        status = '<span class="text-emerald-300">✅ คุณมีอาชีพนี้</span>';
+      } else if (cov.kind === 'proxy') {
+        status = `<span class="text-emerald-300">🎭 การ์ดตัวแทน (${esc(cov.by)})</span>`;
+      } else if (cov.kind === 'helper') {
+        status = `<span class="text-emerald-300">🤝 ${esc(cov.name)} ${cov.viaProxy ? 'ช่วยด้วยการ์ดตัวแทน' : 'ช่วย'} (ได้ ${formatMoney(cov.amount)})</span>`;
+      } else {
+        // ยังขาด: เสนอทางเลือกที่ทำได้
+        const owner = cov.ownerId ? state.playerById(cov.ownerId) : null;
+        const dealPendingHere = deal && deal.charId === cid;
+        const stopped = Boolean(owner) && state.isCharStopped(cid, owner.id);
+        const offers = state.proxyOffersFor(cid);
+
+        if (cov.kind === 'stopped_own') {
+          status = '<span class="text-rose-300">🛑 อาชีพของคุณถูก Stop</span>';
+        } else if (dealPendingHere) {
+          const t = state.playerById(deal.targetPlayerId);
+          status = `<span class="text-amber-300">⏳ รอ ${esc(t?.name || 'เพื่อน')} ตอบรับ${deal.viaProxy ? ' (การ์ดตัวแทน)' : ''}</span>`;
+        } else if (owner) {
+          status = stopped
+            ? `<span class="text-rose-300">🛑 ของ ${esc(owner.name)} ถูก Stop</span>`
+            : `<span class="text-amber-300">ขาด — ${esc(owner.emoji)} ${esc(owner.name)} ถืออยู่</span>`;
+        } else {
+          status = '<span class="text-amber-300">ขาด — ยังไม่มีเจ้าของ (อยู่ในตลาด)</span>';
+        }
+
+        if (cov.kind !== 'stopped_own') {
+          if (owner && !stopped && !dealPendingHere && !deal) {
+            actions += `<button type="button" class="mini-btn" data-act="deal" data-char="${cid}" data-owner="${esc(owner.id)}">🤝 ขอดีลกับ ${esc(owner.name)}</button>`;
+          }
+          if (!owner && state.isMyTurn()) {
+            const price = state.marketPrice(cid);
+            const afford = (me?.money || 0) >= price;
+            actions += `<button type="button" class="mini-btn amber" data-act="buy" data-char="${cid}" ${afford ? '' : 'disabled'}>🛒 ซื้อ ${formatMoney(price)}</button>`;
+          }
+        }
+        const proxyCard = myProxyCards.find(c => SKILL_CARDS[c.type].charId === cid);
+        if (proxyCard) {
+          actions += `<button type="button" class="mini-btn emerald" data-act="proxy" data-uid="${esc(proxyCard.uid)}" title="ใช้ทันที ไม่ต้องแบ่งเงิน">🎭 ใช้การ์ดตัวแทนของคุณ</button>`;
+        }
+        // เพื่อนที่วางการ์ดตัวแทนเสนอช่วยไว้ (ทุกคนเห็นว่าใครวาง) — คุยนอกเกมแล้วเลือกขอดีลกับคนที่ต้องการ
+        offers.forEach(o => {
+          offersHtml += `
+            <div class="flex items-center justify-between gap-2 rounded-lg bg-slate-900/60 border border-emerald-500/30 px-2 py-1.5">
+              <span class="text-[11px] font-semibold text-emerald-300">🎭 ${esc(o.name)} วางการ์ดตัวแทนเสนอช่วย</span>
+              ${deal ? '' : `<button type="button" class="mini-btn" data-act="deal" data-via="1" data-char="${cid}" data-owner="${esc(o.playerId)}">🤝 ขอดีล</button>`}
+            </div>`;
+        });
+      }
+
+      return `
+        <div class="req-row ${cov.ok ? 'ok' : 'bad'}">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-sm font-bold text-white">${ch.emoji} ${esc(ch.name)}</span>
+            <span class="text-[11px] font-semibold text-right">${status}</span>
+          </div>
+          ${actions ? `<div class="flex flex-wrap gap-1.5 mt-2">${actions}</div>` : ''}
+          ${offersHtml ? `<div class="flex flex-col gap-1.5 mt-2">${offersHtml}</div>` : ''}
+        </div>`;
+    }).join('');
+    const hint = allCovered ? '' : `
+      <div class="text-[11px] text-slate-400 px-1 pt-1 leading-snug">
+        💬 ขาดตัวละคร? คุยกับเพื่อนนอกเกมได้เลย — คนที่มีการ์ดตัวแทนตรงอาชีพจะ \"วางเสนอ\" ขึ้นมาที่นี่ (หลายคนพร้อมกันได้ และเสียการ์ดทันทีที่วาง) แล้วคุณกด \"ขอดีล\" ใส่จำนวนเงินให้คนที่ตกลงกัน
+      </div>`;
+    $('event-modal-reqs').innerHTML = rows + hint;
+
+    // ปุ่มหลัก
+    $('event-complete-btn').disabled = !allCovered;
+    const handFull = state.myHand().length >= MAX_HAND_SIZE;
+    const drawBtn = $('event-draw-cards-btn');
+    drawBtn.disabled = handFull;
+    drawBtn.textContent = handFull
+      ? `🃏 การ์ดเต็ม ${MAX_HAND_SIZE} ใบแล้ว (ตานี้ต้องดีลเท่านั้น)`
+      : '🃏 จั่วการ์ดสกิล 2 ใบ (แทนการดีล)';
+
+    // สถานะรอเพื่อนตอบ / กล่องเสนอดีล
+    const waiting = deal && deal.fromPlayerId === myId;
+    $('deal-waiting-box').classList.toggle('hidden', !waiting);
+    if (waiting) {
+      const target = state.playerById(deal.targetPlayerId);
+      const ch = getChar(deal.charId);
+      $('deal-waiting-text').textContent =
+        `⏳ รอ ${target?.name || 'เพื่อน'} ตอบรับดีล ${ch ? ch.emoji + ' ' + ch.name : ''} (${formatMoney(deal.amount)})...`;
+      $('deal-offer-box').classList.add('hidden');
+    }
+  }
+
+  // ---------- กล่องใส่จำนวนเงินเสนอดีล ----------
+  openDealOfferBox(charId, ownerId, viaProxy = false) {
+    const { state, session } = this;
+    if (state.data?.activeDeal) {
+      this.toast.show('มีข้อเสนอดีลค้างอยู่ กรุณายกเลิกข้อเสนอเดิมก่อน', 'warning');
+      return;
+    }
+    const maxAmount = state.maxNewDealAmount();
+    if (maxAmount < 1) {
+      this.toast.show('ส่วนแบ่งที่ตกลงไว้เต็มแล้ว ไม่สามารถเสนอดีลเพิ่มได้', 'warning');
+      return;
+    }
+    const owner = state.playerById(ownerId);
+    const ch = getChar(charId);
+    if (!owner || !ch) return;
+
+    session.pendingDealCharId = charId;
+    session.pendingDealPlayerId = ownerId;
+    session.pendingDealViaCard = Boolean(viaProxy);
+
+    const input = $('deal-offer-amount');
+    input.value = '';
+    input.max = String(maxAmount);
+
+    $('deal-offer-target-label').textContent = `เสนอเงินให้ ${owner.name} (${ch.emoji} ${ch.name}${viaProxy ? ' · การ์ดตัวแทน' : ''})`;
+    $('deal-offer-max-label').textContent = `สูงสุด ${formatMoney(maxAmount)}`;
+    $('deal-offer-box').classList.remove('hidden');
+    this.updateDealAmount('');
+    input.focus();
+  }
+
+  /** อัปเดตตัวอย่าง "เพื่อนได้ / คุณเหลือสุทธิ" ตามจำนวนเงินที่พิมพ์ */
+  updateDealAmount(value) {
+    const { state } = this;
     const tile = state.tiles[state.pendingEventTile];
     const reward = Number(tile?.reward || 0);
-    const committedPercent = state.committedDealPercent();
-    const committedAmount = Math.round((reward * committedPercent) / 100);
-    const friendAmount = Math.round((reward * percent) / 100);
-    const selfAmount = Math.max(0, reward - committedAmount - friendAmount);
+    const typed = Math.max(0, Math.floor(Number(String(value).replace(/,/g, '')) || 0));
+    const committed = state.committedDealAmount();
+    const maxAmount = state.maxNewDealAmount();
 
-    this.$('deal-offer-percent-label').textContent = `${percent}%`;
-    this.$('deal-preview-friend').textContent = formatMoney(friendAmount);
-    this.$('deal-preview-self').textContent = formatMoney(selfAmount);
+    $('deal-preview-friend').textContent = formatMoney(typed);
+    $('deal-preview-self').textContent = formatMoney(Math.max(0, reward - committed - typed));
 
-    const committedEl = this.$('deal-preview-committed');
-    if (committedPercent > 0) {
-      committedEl.classList.remove('hidden');
-      committedEl.textContent = `* แบ่งให้เพื่อนคนก่อนหน้าไปแล้ว ${committedPercent}% (${formatMoney(committedAmount)})`;
-    } else {
-      committedEl.classList.add('hidden');
-    }
-  }
-
-  // ---------- วาดหน้าต่าง ----------
-  render() {
-    const state = this.state;
-    const myId = this.session.playerId;
-    const tileIdx = state.pendingEventTile;
-    const activeDeal = state.data?.activeDeal;
-
-    if (!(state.isMyTurn() && tileIdx !== null && tileIdx !== undefined)) {
-      this.hide();
-      this.$('deal-offer-box').classList.add('hidden');
-      return;
-    }
-
-    const tile = state.tiles[tileIdx];
-    if (!tile) {
-      this.hide();
-      return;
-    }
-
-    this.show();
-    this.$('event-modal-badge').textContent = `ช่อง #${tileIdx + 1}`;
-    this.$('event-modal-reward').textContent = formatMoney(tile.reward);
-    this.$('event-modal-title').textContent = tile.title;
-    this.$('event-modal-desc').textContent = tile.desc;
-
-    const myChars = state.ownedCharsOf(myId);
-    const helpers = state.data?.acceptedHelpers || {};
-    const me = state.me();
-    const hasPendingDeal = Boolean(activeDeal && activeDeal.status === 'pending');
-
-    let allReady = true;
-    this.$('event-modal-reqs').innerHTML = (tile.requiredChars || []).map(cid => {
-      const c = getChar(cid);
-      const owner = state.charOwnerPlayer(cid);
-      const helperInfo = helpers[cid];
-
-      if (myChars.includes(cid)) {
-        return `
-          <div class="flex items-center justify-between bg-emerald-500/15 border border-emerald-400/40 rounded-2xl px-3 py-2.5">
-            <div class="flex items-center gap-2">
-              <span class="text-2xl">${c?.emoji}</span>
-              <span class="text-xs sm:text-sm font-bold text-white">${c?.name}</span>
-            </div>
-            <span class="text-xs font-extrabold text-emerald-300">✅ คุณมีตัวนี้</span>
-          </div>
-        `;
-      }
-
-      if (helperInfo) {
-        return `
-          <div class="flex items-center justify-between bg-indigo-500/15 border border-indigo-400/40 rounded-2xl px-3 py-2.5">
-            <div class="flex items-center gap-2">
-              <span class="text-2xl">${c?.emoji}</span>
-              <div>
-                <div class="text-xs sm:text-sm font-bold text-white">${c?.name}</div>
-                <div class="text-[11px] text-indigo-300">🤝 ${helperInfo.helperName} ตกลงช่วย (${helperInfo.percent}%)</div>
-              </div>
-            </div>
-            <span class="text-xs font-extrabold text-indigo-300">✅ พร้อม</span>
-          </div>
-        `;
-      }
-
-      allReady = false;
-
-      if (owner) {
-        return `
-          <div class="flex items-center justify-between gap-2 bg-slate-900/80 border border-slate-700 rounded-2xl px-3 py-2.5">
-            <div class="flex items-center gap-2 min-w-0">
-              <span class="text-2xl shrink-0">${c?.emoji}</span>
-              <div class="min-w-0">
-                <div class="text-xs sm:text-sm font-bold text-white truncate">${c?.name}</div>
-                <div class="text-[11px] text-slate-400 truncate">ถือโดย ${owner.emoji} ${owner.name}</div>
-              </div>
-            </div>
-            <button onclick="openDealOfferBox('${cid}', '${owner.id}')" ${hasPendingDeal ? 'disabled' : ''}
-              class="btn-game px-3 py-1.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-xs shrink-0 disabled:opacity-40">
-              🤝 ขอดีล
-            </button>
-          </div>
-        `;
-      }
-
-      // อยู่ในตลาด
-      const price = state.marketPrice(cid);
-      const canAfford = (me?.money || 0) >= price;
-      return `
-        <div class="flex items-center justify-between gap-2 bg-slate-900/80 border border-amber-400/30 rounded-2xl px-3 py-2.5">
-          <div class="flex items-center gap-2 min-w-0">
-            <span class="text-2xl shrink-0">${c?.emoji}</span>
-            <div class="min-w-0">
-              <div class="text-xs sm:text-sm font-bold text-white truncate">${c?.name}</div>
-              <div class="text-[11px] text-amber-300">🛒 ตลาด (${formatMoney(price)})</div>
-            </div>
-          </div>
-          <button onclick="buyCharacterFromMarket('${cid}')" ${!canAfford || hasPendingDeal ? 'disabled' : ''}
-            class="btn-game px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs shrink-0 disabled:opacity-40">
-            ซื้อ ${formatMoney(price)}
-          </button>
-        </div>
-      `;
-    }).join('');
-
-    // กล่องรอเพื่อนตอบดีล
-    const waitingBox = this.$('deal-waiting-box');
-    if (hasPendingDeal && activeDeal.fromPlayerId === myId) {
-      const targetP = state.playerById(activeDeal.targetPlayerId);
-      this.$('deal-waiting-text').textContent =
-        `⏳ กำลังรอ ${targetP?.name || 'เพื่อน'} ตอบรับข้อเสนอ (${activeDeal.percent}%)...`;
-      waitingBox.classList.remove('hidden');
-      this.$('deal-offer-box').classList.add('hidden');
-    } else {
-      waitingBox.classList.add('hidden');
-    }
-
-    this.$('event-complete-btn').disabled = !allReady || hasPendingDeal;
-    this.$('event-skip-btn').disabled = hasPendingDeal;
+    const note = $('deal-preview-committed');
+    const lines = [];
+    if (committed > 0) lines.push(`หักส่วนแบ่งที่ตกลงไว้แล้ว ${formatMoney(committed)}`);
+    const over = typed > maxAmount;
+    if (over) lines.push(`⚠️ เกินจำนวนที่เสนอได้ (สูงสุด ${formatMoney(maxAmount)})`);
+    note.textContent = lines.join(' · ');
+    note.classList.toggle('hidden', lines.length === 0);
+    note.classList.toggle('text-rose-300', over);
+    note.classList.toggle('text-slate-400', !over);
   }
 }

@@ -10,6 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Bitcount+Grid+Double&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body class="pb-10">
@@ -24,7 +25,7 @@
         <span class="text-xl sm:text-2xl">🎲</span>
         <div class="min-w-0">
           <h1 class="font-extrabold text-sm sm:text-base leading-tight bg-gradient-to-r from-amber-300 via-orange-400 to-pink-400 bg-clip-text text-transparent truncate">
-            Big Boss
+            Bit coin game
           </h1>
           <p class="text-[10px] sm:text-xs text-slate-400 truncate">Editer: fate & rubyboo</p>
         </div>
@@ -63,7 +64,6 @@
       <div class="text-5xl mb-3">🎲</div>
       <h2 class="text-2xl font-extrabold text-white mb-1">เข้าร่วมห้องเกม</h2>
       <p id="join-subtitle" class="text-xs sm:text-sm text-slate-400 mb-5">
-        ตั้งชื่อเล่นของคุณเพื่อเข้าสู่ล็อบบี้ (1 เครื่อง = 1 ID ถาวร ปิดเว็บแล้วกลับมาเล่นต่อได้)
       </p>
 
       <div id="join-form-box" class="space-y-4 text-left">
@@ -72,8 +72,8 @@
           <input id="join-nickname-input" type="text" maxlength="16" placeholder="พิมพ์ชื่อเล่น..."
             class="w-full bg-slate-900 text-white text-base font-semibold px-4 py-3 rounded-2xl border border-slate-600 focus:outline-none focus:border-amber-400">
         </div>
-        <button onclick="joinRoom()" class="btn-game w-full py-3.5 rounded-2xl font-extrabold text-base bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 text-white">
-          🚪 เข้าสู่ห้องล็อบบี้
+        <button onclick="joinRoom()" class="btn-game btn-join-font w-full py-3.5 rounded-2xl font-normal text-3xl bg-gradient-to-r from-emerald-400 via-teal-500 to-cyan-500 text-white">
+          Login
         </button>
       </div>
 
@@ -82,7 +82,7 @@
         <div class="bg-amber-500/15 border border-amber-400/40 rounded-2xl p-4 text-xs sm:text-sm text-amber-200">
           ⏳ เกมรอบนี้กำลังดำเนินอยู่ คุณสามารถเข้าดูแบบผู้ชมได้ หรือรอหัวหน้าห้องรีเซ็ตเพื่อเริ่มรอบใหม่
         </div>
-        <button onclick="enterSpectatorMode()" class="btn-game w-full py-3.5 rounded-2xl font-bold text-sm bg-slate-700 hover:bg-slate-600 text-white">
+        <button onclick="enterSpectatorMode()" class="btn-game w-full py-3.5 rounded-2xl font-bold text-sm bg-slate-700 hover:bg-slate-600 text-rose-300">
           👀 เข้าชมกระดานเกม (โหมดผู้ชม)
         </button>
       </div>
@@ -113,7 +113,7 @@
               oninput="handleNicknameInput(this.value)">
           </div>
           <button onclick="leaveRoom()" class="btn-game px-3.5 py-2.5 rounded-2xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 font-bold text-xs shrink-0">
-            🚪 ออกจากห้อง
+             ออกจากห้อง
           </button>
         </div>
       </div>
@@ -203,10 +203,56 @@
               <!-- สร้างด้วย JS -->
             </div>
 
-            <div id="dice-box" class="w-12 h-12 sm:w-20 sm:h-20 rounded-xl sm:rounded-2xl bg-gradient-to-br from-white to-slate-200 text-slate-900 font-extrabold text-2xl sm:text-4xl flex items-center justify-center shadow-lg border-2 border-slate-300 select-none">
-              🎲
+        <div id="dice-box" class="flex flex-col items-center justify-center py-1 select-none">
+          <div class="dice-scene">
+            <div id="dice-cube" class="dice-cube">
+              <!-- หน้า 1 -->
+              <div class="dice-face face-1">
+                <span class="dice-pip pip-mc pip-red"></span>
+              </div>
+              <!-- หน้า 2 -->
+              <div class="dice-face face-2">
+                <span class="dice-pip pip-tl"></span>
+                <span class="dice-pip pip-br"></span>
+              </div>
+              <!-- หน้า 3 -->
+              <div class="dice-face face-3">
+                <span class="dice-pip pip-tl"></span>
+                <span class="dice-pip pip-mc"></span>
+                <span class="dice-pip pip-br"></span>
+              </div>
+              <!-- หน้า 4 -->
+              <div class="dice-face face-4">
+                <span class="dice-pip pip-tl"></span>
+                <span class="dice-pip pip-tr"></span>
+                <span class="dice-pip pip-bl"></span>
+                <span class="dice-pip pip-br"></span>
+              </div>
+              <!-- หน้า 5 -->
+              <div class="dice-face face-5">
+                <span class="dice-pip pip-tl"></span>
+                <span class="dice-pip pip-tr"></span>
+                <span class="dice-pip pip-mc"></span>
+                <span class="dice-pip pip-bl"></span>
+                <span class="dice-pip pip-br"></span>
+              </div>
+              <!-- หน้า 6 -->
+              <div class="dice-face face-6">
+                <span class="dice-pip pip-tl"></span>
+                <span class="dice-pip pip-tr"></span>
+                <span class="dice-pip pip-ml"></span>
+                <span class="dice-pip pip-mr"></span>
+                <span class="dice-pip pip-bl"></span>
+                <span class="dice-pip pip-br"></span>
+              </div>
             </div>
           </div>
+          <div id="dice-shadow" class="dice-shadow"></div>
+          <span id="dice-result-label" class="mt-1 px-2.5 py-0.5 rounded-full bg-slate-800/90 border border-slate-700 text-[10px] sm:text-xs font-bold text-slate-300">
+            พร้อมทอย
+          </span>
+        </div>
+
 
           <!-- ปุ่มทอยลูกเต๋า + ปุ่มตลาด -->
           <div class="w-full max-w-[240px] flex flex-col gap-1.5 sm:gap-2">
@@ -219,6 +265,27 @@
             </button>
           </div>
         </div>
+      </div>
+    </div>
+    </div><!-- /ตัวห่อกระดาน (w-full flex justify-center) -->
+
+    <!-- แถบการ์ดสกิลบนมือ (กดใช้ได้ทุกเมื่อแม้ไม่ใช่เทิร์นตัวเอง) -->
+    <div id="skill-hand-bar" class="hidden mt-4 max-w-4xl mx-auto bg-slate-900/95 border border-indigo-400/40 rounded-3xl p-3 sm:p-4 shadow-2xl">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+        <div class="flex items-center gap-2">
+          <span class="text-base sm:text-lg">🃏</span>
+          <span class="text-xs sm:text-sm font-extrabold text-white">การ์ดสกิลบนมือ</span>
+          <span id="skill-hand-count" class="px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/40 text-indigo-200 text-xs font-bold">
+            0 / 10 ใบ
+          </span>
+        </div>
+        <button id="steal-staff-combo-btn" onclick="openStealStaffModal()" disabled
+          class="btn-game px-3 py-1.5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:brightness-110 text-white font-extrabold text-xs disabled:opacity-40 disabled:cursor-not-allowed">
+          🕵️ ขโมยพนักงาน (0/3)
+        </button>
+      </div>
+      <div id="skill-hand-cards" class="flex items-stretch gap-2.5 overflow-x-auto pb-1.5">
+        <!-- สร้างด้วย JS -->
       </div>
     </div>
   </section>
@@ -243,14 +310,18 @@
         </div>
       </div>
 
-      <!-- กล่องเลือกเปอร์เซ็นต์เสนอดีล -->
+      <!-- กล่องใส่จำนวนเงินที่จะแบ่งให้เพื่อน (เสนอดีล) -->
       <div id="deal-offer-box" class="hidden bg-slate-900/90 border border-indigo-400/50 rounded-2xl p-3.5 mb-4">
-        <div class="flex items-center justify-between mb-2">
+        <div class="flex items-center justify-between gap-2 mb-2">
           <span id="deal-offer-target-label" class="text-xs font-bold text-indigo-300">เสนอส่วนแบ่งให้...</span>
-          <span id="deal-offer-percent-label" class="text-sm font-extrabold text-amber-300">20%</span>
+          <span id="deal-offer-max-label" class="text-[11px] text-slate-400 shrink-0">สูงสุด ฿0</span>
         </div>
-        <input id="deal-offer-slider" type="range" min="5" max="95" step="5" value="20" oninput="updateDealSlider(this.value)"
-          class="w-full accent-amber-400 cursor-pointer mb-2">
+        <div class="flex items-center gap-2 mb-2">
+          <span class="text-xl font-extrabold text-amber-300">฿</span>
+          <input id="deal-offer-amount" type="number" inputmode="numeric" min="1" step="1" placeholder="ใส่จำนวนเงินที่จะแบ่งให้"
+            oninput="updateDealAmount(this.value)" onkeydown="if(event.key==='Enter'){sendDealOffer()}"
+            class="flex-1 min-w-0 rounded-xl bg-slate-800 border border-slate-600 focus:border-amber-400 outline-none px-3 py-2 text-white font-extrabold text-base">
+        </div>
         <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
           <span>เพื่อนคนนี้ได้: <strong id="deal-preview-friend" class="text-amber-300">฿90</strong></span>
           <span>คุณเหลือสุทธิ: <strong id="deal-preview-self" class="text-emerald-400">฿210</strong></span>
@@ -277,6 +348,9 @@
       <div class="flex flex-col gap-2">
         <button id="event-complete-btn" onclick="completePendingEvent()" disabled class="btn-game w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-extrabold text-sm disabled:opacity-40 disabled:cursor-not-allowed">
           ✅ เคลียร์อีเวนต์ & รับเงินรางวัล
+        </button>
+        <button id="event-draw-cards-btn" onclick="chooseDrawCardsInsteadOfDeal()" class="btn-game w-full py-2.5 rounded-2xl bg-gradient-to-r from-indigo-500 to-purple-500 hover:brightness-110 text-white font-extrabold text-xs disabled:opacity-40 disabled:cursor-not-allowed">
+          🃏 จั่วการ์ดสกิล 2 ใบ (แทนการดีล)
         </button>
         <button id="event-skip-btn" onclick="skipPendingEvent()" class="btn-game w-full py-2.5 rounded-2xl bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold text-xs">
           ⏭️ ข้ามเทิร์น (ไม่เคลียร์ช่องนี้)
@@ -399,6 +473,32 @@
 
       <button onclick="closeTilePreviewModal()" class="btn-game w-full py-2.5 rounded-2xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm">
         ปิดหน้าต่าง
+      </button>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- 6.8 หน้าต่างเลือกเป้าหมายการ์ดสกิล (SKILL)  -->
+  <!-- ========================================== -->
+  <div id="skill-target-modal" onclick="if(event.target === this) closeSkillTargetModal()" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-800 border-2 border-violet-400/60 rounded-3xl w-full max-w-md shadow-2xl p-5 max-h-[85vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2.5">
+          <span id="skill-target-icon" class="text-3xl">🎯</span>
+          <div>
+            <h3 id="skill-target-title" class="text-lg font-extrabold text-white">เลือกเป้าหมาย</h3>
+            <p id="skill-target-desc" class="text-xs text-slate-300">เลือกผู้เล่นและตัวละครที่ต้องการใช้สกิล</p>
+          </div>
+        </div>
+        <button onclick="closeSkillTargetModal()" class="w-8 h-8 rounded-full bg-slate-700 hover:bg-slate-600 text-white font-bold flex items-center justify-center shrink-0">✕</button>
+      </div>
+
+      <div id="skill-target-list" class="space-y-2 mb-4">
+        <!-- สร้างด้วย JS -->
+      </div>
+
+      <button onclick="closeSkillTargetModal()" class="btn-game w-full py-2.5 rounded-2xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm">
+        ยกเลิก
       </button>
     </div>
   </div>

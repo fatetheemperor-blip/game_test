@@ -1,20 +1,48 @@
-export function formatMoney(amount) {
-  return '฿' + Number(amount || 0).toLocaleString('th-TH');
-}
+/** ฟังก์ชันช่วยทั่วไปที่ใช้ร่วมกันทั้งเกม */
 
+/** สลับลำดับอาร์เรย์แบบสุ่ม (Fisher-Yates) คืนอาร์เรย์ใหม่ */
 export function shuffleArray(arr) {
-  const copy = [...arr];
-  for (let i = copy.length - 1; i > 0; i--) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
+    [a[i], a[j]] = [a[j], a[i]];
   }
-  return copy;
+  return a;
 }
 
-// คำนวณตำแหน่งแถว/คอลัมน์บนตาราง 10x10 สำหรับช่อง 0..35 ตามเข็มนาฬิกา
-export function getTileGridPosition(idx) {
-  if (idx < 10) return { row: 1, col: idx + 1 };           // แถวบน ซ้าย -> ขวา (0..9)
-  if (idx < 18) return { row: idx - 8, col: 10 };          // แถวขวา บน -> ล่าง (10..17)
-  if (idx < 28) return { row: 10, col: 28 - idx };         // แถวล่าง ขวา -> ซ้าย (18..27)
-  return { row: 37 - idx, col: 1 };                        // แถวซ้าย ล่าง -> บน (28..35)
+/** แสดงจำนวนเงินเช่น ฿1,500 */
+export function formatMoney(n) {
+  return '฿' + Math.round(Number(n) || 0).toLocaleString('en-US');
+}
+
+/** หมุนลูกเต๋า 3 มิติให้หงายหน้าที่ต้องการ (CSS อ่านจาก data-face) */
+export function setDice3DFace(n) {
+  const cube = document.getElementById('dice-cube');
+  if (cube) cube.dataset.face = String(n);
+}
+
+/** escape ข้อความจากผู้เล่น (ชื่อ ฯลฯ) ก่อนใส่ลง innerHTML กัน XSS */
+export function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+}
+
+export const $ = (id) => document.getElementById(id);
+
+/** แสดง/ซ่อน element ด้วยคลาส hidden ของ Tailwind */
+export function toggle(el, visible) {
+  if (el) el.classList.toggle('hidden', !visible);
+}
+
+/**
+ * SVG ของตัวละครถูกวาดซ้ำหลายที่ในหน้าเดียว (ล็อบบี้ ตลาด ฯลฯ) จึงต้องทำ id ของ gradient ให้ไม่ซ้ำ
+ * ไม่เช่นนั้นถ้าชุดแรกอยู่ในส่วนที่ถูกซ่อน (display:none) ชุดอื่นจะไม่แสดงสีพื้นหลัง
+ */
+let svgSeq = 0;
+export function uniqueSvg(svg) {
+  const n = ++svgSeq;
+  return String(svg || '')
+    .replace(/\bid="([^"]+)"/g, (m, id) => `id="${id}-${n}"`)
+    .replace(/url\(#([^)]+)\)/g, (m, id) => `url(#${id}-${n})`);
 }

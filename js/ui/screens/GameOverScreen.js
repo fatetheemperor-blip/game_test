@@ -1,57 +1,49 @@
-import { Screen } from '../Screen.js';
+import { BaseScreen } from './BaseScreen.js';
 import { getChar } from '../../models/characters/index.js';
-import { formatMoney } from '../../utils/helpers.js';
+import { $, esc, formatMoney, toggle } from '../../utils/helpers.js';
 
-/** หน้าจบเกม + ตารางอันดับ */
-export class GameOverScreen extends Screen {
+const MEDALS = ['🥇', '🥈', '🥉'];
+
+/** หน้าสรุปผลจบเกม + อันดับตามจำนวนเงิน */
+export class GameOverScreen extends BaseScreen {
   constructor(ctx) {
     super(ctx, 'gameover-screen');
   }
 
   render() {
-    const state = this.state;
-    const reason = state.data?.gameOverReason;
-    const iconEl = this.$('gameover-icon');
-    const titleEl = this.$('gameover-title');
-    const subEl = this.$('gameover-subtitle');
+    const { state } = this;
+    const reason = state.data?.gameOverReason || { type: 'all_cleared' };
+    const total = state.tiles.length || 36;
 
-    if (reason && reason.type === 'sudden_death') {
-      iconEl.textContent = '💥';
-      titleEl.textContent = 'จบเกมกะทันหัน! อีเวนต์พิเศษทำงาน';
-      subEl.textContent = `${reason.playerEmoji || '🎲'} ${reason.playerName} ทอยได้ ${reason.rolled} แต้ม ตอนเหลือ ${reason.unclearedCount} ช่องสุดท้าย`;
+    if (reason.type === 'sudden_death') {
+      $('gameover-icon').textContent = '💥';
+      $('gameover-title').textContent = 'จบเกมกะทันหัน!';
+      $('gameover-subtitle').textContent =
+        `${reason.playerEmoji || ''} ${reason.playerName || 'ผู้เล่น'} ทอยได้ ${reason.rolled} ตอนเหลือ ${reason.unclearedCount} ช่อง ` +
+        `(ทอย 1–${reason.dangerMax} = จบเกม) — สรุปอันดับตามเงินสะสม`;
     } else {
-      iconEl.textContent = '🏆';
-      titleEl.textContent = 'เคลียร์อีเวนต์ครบทั้ง 36 ช่อง!';
-      subEl.textContent = 'สรุปอันดับผู้ชนะเรียงตามจำนวนเงินสะสม';
+      $('gameover-icon').textContent = '🏆';
+      $('gameover-title').textContent = `เคลียร์อีเวนต์ครบทั้ง ${total} ช่อง!`;
+      $('gameover-subtitle').textContent = 'สรุปอันดับผู้ชนะเรียงตามจำนวนเงินสะสม';
     }
 
-    const sortedPlayers = [...state.players()].sort((a, b) => (b.money || 0) - (a.money || 0));
-    const medals = ['🥇', '🥈', '🥉'];
-
-    this.$('leaderboard-list').innerHTML = sortedPlayers.map((p, idx) => {
-      const owned = state.ownedCharsOf(p.id);
-      const ownedEmojis = owned.map(cid => getChar(cid)?.emoji || '').join(' ');
-      const rankLabel = medals[idx] || `#${idx + 1}`;
-
+    const ranked = [...state.players()].sort((a, b) => (b.money || 0) - (a.money || 0));
+    $('leaderboard-list').innerHTML = ranked.map((p, i) => {
+      const chars = state.ownedCharsOf(p.id).map(cid => getChar(cid)?.emoji || '').join(' ');
       return `
-        <div class="flex items-center justify-between gap-3 bg-slate-900/85 border ${idx === 0 ? 'border-amber-400/70' : 'border-slate-700'} rounded-2xl p-3.5">
-          <div class="flex items-center gap-3 min-w-0">
-            <span class="text-2xl shrink-0">${rankLabel}</span>
-            <span class="w-9 h-9 rounded-full flex items-center justify-center text-lg shrink-0" style="background:${p.color}">${p.emoji}</span>
-            <div class="min-w-0">
-              <div class="text-sm sm:text-base font-extrabold text-white truncate">${p.name}</div>
-              <div class="text-xs text-slate-400 truncate">${ownedEmojis || 'ไม่มีการ์ด'}</div>
-            </div>
+        <div class="rank-row ${i === 0 ? 'first' : ''}">
+          <span class="text-2xl w-9 text-center">${MEDALS[i] || `#${i + 1}`}</span>
+          <span class="text-2xl">${esc(p.emoji)}</span>
+          <div class="min-w-0 flex-1">
+            <div class="text-sm font-bold text-white truncate">${esc(p.name)}${p.id === this.session.playerId ? ' <span class="text-[10px] text-amber-300">(คุณ)</span>' : ''}</div>
+            <div class="text-xs text-slate-400">${chars || 'ไม่มีอาชีพ'}</div>
           </div>
-          <div class="text-right shrink-0">
-            <div class="text-lg font-extrabold text-emerald-400">${formatMoney(p.money)}</div>
-            <div class="text-[11px] text-slate-400">${owned.length} การ์ด</div>
-          </div>
-        </div>
-      `;
+          <span class="text-lg font-extrabold text-emerald-400">${formatMoney(p.money)}</span>
+        </div>`;
     }).join('');
 
-    this.$('gameover-reset-btn').classList.toggle('hidden', !state.isHost());
-    this.$('gameover-wait-text').classList.toggle('hidden', state.isHost());
+    const isHost = state.isHost();
+    toggle($('gameover-reset-btn'), isHost);
+    toggle($('gameover-wait-text'), !isHost);
   }
 }

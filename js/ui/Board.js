@@ -1,83 +1,76 @@
-import { View } from './View.js';
+import { BaseView } from './BaseView.js';
 import { getChar } from '../models/characters/index.js';
-import { getTileGridPosition } from '../utils/helpers.js';
+import { esc, formatMoney } from '../utils/helpers.js';
 
-/** กระดาน 36 ช่องรอบนอก (ช่องตรงกลาง .board-center ถูกคงไว้เสมอ) */
-export class Board extends View {
+/**
+ * ตำแหน่งช่องบนกริด 10x10 เรียงตามเข็มนาฬิกา เริ่มมุมซ้ายบน
+ *  0-9 แถวบน | 10-18 คอลัมน์ขวา | 19-27 แถวล่าง (ขวา→ซ้าย) | 28-35 คอลัมน์ซ้าย (ล่าง→บน)
+ */
+export function tilePosition(i) {
+  if (i <= 9) return { row: 1, col: i + 1 };
+  if (i <= 18) return { row: i - 8, col: 10 };
+  if (i <= 27) return { row: 10, col: 10 - (i - 18) };
+  return { row: 10 - (i - 27), col: 1 };
+}
+
+/** กระดานเกม: สร้างช่องรอบนอกและอัปเดตสถานะ/หมากผู้เล่นทุกครั้งที่ข้อมูลห้องเปลี่ยน */
+export class Board extends BaseView {
   constructor(ctx) {
-    super(ctx, 'board-grid');
+    super(ctx);
+    this.grid = document.getElementById('board-grid');
+    this.cells = [];
+
+    this.grid.addEventListener('click', (e) => {
+      const cell = e.target.closest('[data-tile]');
+      if (cell) window.openTilePreviewModal(Number(cell.dataset.tile));
+    });
+  }
+
+  ensureCells(count) {
+    if (this.cells.length === count) return;
+    this.cells.forEach(c => c.remove());
+    this.cells = [];
+    const center = this.grid.querySelector('.board-center');
+    for (let i = 0; i < count; i++) {
+      const cell = document.createElement('div');
+      cell.className = 'tile';
+      cell.dataset.tile = String(i);
+      const p = tilePosition(i);
+      cell.style.gridRow = String(p.row);
+      cell.style.gridColumn = String(p.col);
+      this.grid.insertBefore(cell, center);
+      this.cells.push(cell);
+    }
   }
 
   render() {
-    const boardGrid = this.root;
-    const tiles = this.state.tiles;
-    const players = this.state.players();
-    const curPlayer = this.state.currentPlayer();
+    const { state } = this;
+    const tiles = state.tiles;
+    this.ensureCells(tiles.length);
 
-    // ลบช่องเก่าออกโดยคง .board-center ไว้
-    boardGrid.querySelectorAll('.board-tile').forEach(el => el.remove());
+    const players = state.players();
+    const turnId = state.currentPlayer()?.id;
+    const pending = state.hasPendingEvent() ? state.pendingEventTile : null;
 
-    tiles.forEach((tile, idx) => {
-      const pos = getTileGridPosition(idx);
-      const isSideTile = (pos.col === 1 || pos.col === 10) && (pos.row > 1 && pos.row < 10);
-      const reqs = tile.requiredChars || [];
-      const reqLen = reqs.length;
+    tiles.forEach((tile, i) => {
+      const cell = this.cells[i];
+      const chars = (tile.requiredChars || []).map(getChar).filter(Boolean);
+      const emojis = chars.map(c => c.emoji).join('');
+      const compact = chars.length > 3 ? `👥${chars.length}` : emojis;
 
-      // สีจุดระดับรางวัลตามจำนวนคนที่ต้องใช้
-      let tierDotColor = 'bg-cyan-400';
-      let borderStyle = 'border-slate-700/90 bg-slate-800/90';
-      if (reqLen >= 5) {
-        tierDotColor = 'bg-amber-400';
-        borderStyle = 'border-amber-500/50 bg-amber-950/35';
-      } else if (reqLen >= 3) {
-        tierDotColor = 'bg-purple-400';
-        borderStyle = 'border-purple-500/45 bg-indigo-950/45';
-      }
+      const here = players.filter(p => (p.position || 0) === i);
+      const tokens = here.map(p =>
+        `<i class="token ${p.id === turnId ? 'turn' : ''}" style="--c:${esc(p.color)}" title="${esc(p.name)}">${esc(p.emoji)}</i>`
+      ).join('');
 
-      // สัญลักษณ์ตัวละครในช่อง
-      let centerIconHtml = '';
-      if (tile.cleared) {
-        centerIconHtml = `<span class="text-base sm:text-2xl leading-none">✅</span>`;
-      } else if (reqLen <= 2) {
-        centerIconHtml = `<div class="flex items-center justify-center gap-0.5 text-base sm:text-2xl leading-none">${reqs.map(cid => getChar(cid)?.emoji || '').join('')}</div>`;
-      } else if (reqLen === 6) {
-        centerIconHtml = `<span class="px-1.5 py-0.5 rounded-md bg-gradient-to-r from-amber-500 to-rose-500 text-white font-extrabold text-[10px] sm:text-xs leading-none">👑6</span>`;
-      } else {
-        centerIconHtml = `<span class="px-1.5 py-0.5 rounded-md bg-purple-500/30 border border-purple-400/50 text-purple-200 font-extrabold text-[10px] sm:text-xs leading-none">👥${reqLen}</span>`;
-      }
-
-      // หมากผู้เล่นที่ยืนอยู่ในช่องนี้
-      const playersHere = players.filter(p => (p.position || 0) === idx);
-      const tokensHtml = playersHere.length > 0
-        ? `<div class="flex flex-wrap items-center justify-center gap-0.5">
-            ${playersHere.map(p => `
-              <span class="w-4 h-4 sm:w-5 sm:h-5 rounded-full flex items-center justify-center text-[10px] sm:text-xs ${curPlayer?.id === p.id ? 'token-current' : ''}"
-                style="background:${p.color}" title="${p.name}">
-                ${p.emoji}
-              </span>
-            `).join('')}
-          </div>`
-        : `<div class="h-3 sm:h-4"></div>`;
-
-      const isActiveTile = curPlayer && (curPlayer.position || 0) === idx && !tile.cleared;
-      const tileEl = document.createElement('div');
-      tileEl.style.gridRow = String(pos.row);
-      tileEl.style.gridColumn = String(pos.col);
-      tileEl.onclick = () => this.ctx.views.tilePreview.openFor(idx);
-      tileEl.className = `board-tile rounded-xl sm:rounded-2xl border p-1 sm:p-1.5 flex ${
-        isSideTile ? 'flex-row items-center justify-between' : 'flex-col items-center justify-between'
-      } ${borderStyle} ${tile.cleared ? 'tile-cleared' : ''} ${isActiveTile ? 'tile-active' : ''}`;
-
-      tileEl.innerHTML = `
-        <div class="flex items-center gap-1 leading-none">
-          <span class="text-[9px] sm:text-[11px] font-extrabold text-slate-300">${idx + 1}</span>
-          <span class="w-1.5 h-1.5 rounded-full ${tierDotColor}"></span>
-        </div>
-        ${centerIconHtml}
-        ${tokensHtml}
-      `;
-
-      boardGrid.appendChild(tileEl);
+      cell.className = 'tile' + (tile.cleared ? ' cleared' : '') + (pending === i ? ' pending' : '');
+      cell.dataset.tier = String(chars.length);
+      cell.innerHTML = `
+        <span class="tile-num">${i + 1}</span>
+        <span class="tile-emojis"><span class="sm:hidden">${compact}</span><span class="hidden sm:inline">${emojis}</span></span>
+        <span class="tile-title">${esc(tile.title)}</span>
+        <span class="tile-reward">${tile.cleared ? '✅' : formatMoney(tile.reward)}</span>
+        <span class="tile-tokens">${tokens}</span>`;
     });
   }
 }

@@ -1,4 +1,5 @@
 import { CHARACTERS } from '../models/characters/index.js';
+import { maxDealTotal } from './turnLogic.js';
 
 /**
  * ตัวห่อข้อมูลห้อง (snapshot ล่าสุดจาก Firebase) พร้อมเมธอดอ่านข้อมูลที่ใช้บ่อย
@@ -78,8 +79,78 @@ export class GameState {
     return t !== null && t !== undefined;
   }
 
-  committedDealPercent() {
+  /** เงิน (฿) ที่ตกลงแบ่งให้เพื่อนไว้แล้วในอีเวนต์นี้ */
+  committedDealAmount() {
     const helpers = this.data?.acceptedHelpers || {};
-    return Object.values(helpers).reduce((sum, h) => sum + Number(h.percent || 0), 0);
+    return Object.values(helpers).reduce((sum, h) => sum + Number(h.amount || 0), 0);
+  }
+
+  /** ยอดเงินสูงสุดที่ยังเสนอดีลเพิ่มได้ (เจ้าของอีเวนต์ต้องเหลืออย่างน้อย 5% ของรางวัล) */
+  maxNewDealAmount() {
+    const reward = Number(this.tiles[this.pendingEventTile]?.reward || 0);
+    return Math.max(0, maxDealTotal(reward) - this.committedDealAmount());
+  }
+  // การ์ดบนมือของผู้เล่น
+  handOf(playerId) {
+    const hand = this.data?.playerHands?.[playerId];
+    return Array.isArray(hand) ? hand : [];
+  }
+
+  myHand() {
+    return this.handOf(this.session.playerId);
+  }
+
+  // ตรวจสอบว่าเราเป็นเจ้าของอีเวนต์ปัจจุบันหรือไม่ (รองรับการ์ดแย่งดีล)
+  isEventOwner() {
+    if (this.phase !== 'playing' || !this.hasPendingEvent()) return false;
+    const ownerId = this.data?.eventOwnerId || this.currentPlayer()?.id;
+    return ownerId === this.session.playerId;
+  }
+
+  /** id ของเจ้าของอีเวนต์ปัจจุบัน (เปลี่ยนได้จากการ์ดแย่งดีล) */
+  eventOwnerId() {
+    if (!this.hasPendingEvent()) return null;
+    return this.data?.eventOwnerId || this.currentPlayer()?.id || null;
+  }
+
+  /** เพื่อนที่ตกลงดีลไว้สำหรับอาชีพนี้ ยังใช้ได้อยู่หรือไม่ (ถือตัวละครอยู่ หรือเป็นผู้วางการ์ดตัวแทน) */
+  isHelperValid(charId) {
+    const d = this.data;
+    const h = d?.acceptedHelpers?.[charId];
+    if (!h || !this.playerById(h.helperId)) return false;
+    if (h.viaProxy) return true;
+    return d.charOwners?.[charId] === h.helperId && !this.isCharStopped(charId, h.helperId);
+  }
+
+  /** ผู้เล่นที่วางการ์ดตัวแทนเสนอช่วยอาชีพนี้ในอีเวนต์ปัจจุบัน (การ์ดถูกใช้ไปแล้วตั้งแต่ตอนวาง) */
+  proxyOffersFor(charId) {
+    if (!this.hasPendingEvent()) return [];
+    const offers = this.data?.proxyOffers?.[charId] || {};
+    return Object.keys(offers)
+      .filter(pid => this.playerById(pid))
+      .map(pid => ({ playerId: pid, name: this.playerById(pid).name }));
+  }
+
+  /** อาชีพนี้ในอีเวนต์ปัจจุบัน "ครบแล้ว" หรือยัง (ตัวเจ้าของเอง / การ์ดตัวแทนของเจ้าของ / เพื่อนที่ตกลงดีล) */
+  isEventCharCovered(charId) {
+    const d = this.data;
+    const ownerId = this.eventOwnerId();
+    if (!d || !ownerId) return false;
+    if (d.charOwners?.[charId] === ownerId && !this.isCharStopped(charId, ownerId)) return true;
+    if (d.usedProxyChars?.[charId]) return true;
+    return this.isHelperValid(charId);
+  }
+
+  /** รายการ charId ที่อีเวนต์ปัจจุบันยังขาดอยู่ */
+  missingEventChars() {
+    if (!this.hasPendingEvent()) return [];
+    const tile = this.tiles[this.pendingEventTile];
+    return (tile?.requiredChars || []).filter(cid => !this.isEventCharCovered(cid));
+  }
+
+  // ตรวจสอบว่าอาชีพถาวรของผู้เล่นคนนี้โดน Stop อยู่หรือไม่
+  isCharStopped(charId, ownerPlayerId) {
+    const stopped = this.data?.stoppedChars?.[charId];
+    return Boolean(stopped && stopped.targetPlayerId === ownerPlayerId);
   }
 }

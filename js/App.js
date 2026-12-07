@@ -16,12 +16,15 @@ import { MarketModal } from './ui/modals/MarketModal.js';
 import { KickConfirmModal } from './ui/modals/KickConfirmModal.js';
 import { ResetConfirmModal } from './ui/modals/ResetConfirmModal.js';
 import { TilePreviewModal } from './ui/modals/TilePreviewModal.js';
+import { SkillTargetModal } from './ui/modals/SkillTargetModal.js';
+import { SkillHand } from './ui/SkillHand.js';
 
 import { LobbyActions } from './actions/LobbyActions.js';
 import { GameActions } from './actions/GameActions.js';
 import { DealActions } from './actions/DealActions.js';
 import { MarketActions } from './actions/MarketActions.js';
 import { HostActions } from './actions/HostActions.js';
+import { SkillCardActions } from './actions/SkillCardActions.js';
 
 /**
  * ตัวประกอบทุกชิ้นส่วนเข้าด้วยกัน:
@@ -52,7 +55,9 @@ export class App {
       marketModal: new MarketModal(ctx),
       kickModal: new KickConfirmModal(ctx),
       resetModal: new ResetConfirmModal(ctx),
-      tilePreview: new TilePreviewModal(ctx)
+      tilePreview: new TilePreviewModal(ctx),
+      skillTarget: new SkillTargetModal(ctx),
+      skillHand: new SkillHand(ctx)
     };
 
     this.screens = {
@@ -69,8 +74,10 @@ export class App {
       new GameActions(ctx),
       new DealActions(ctx),
       new MarketActions(ctx),
-      new HostActions(ctx)
+      new HostActions(ctx),
+      new SkillCardActions(ctx)
     ];
+    this.lastSkillLogKey = undefined; // undefined = ยังไม่เคยรับข้อมูลห้อง
   }
 
   start() {
@@ -100,9 +107,12 @@ export class App {
       // โมดอลดูรายละเอียดช่อง
       openTilePreviewModal: (idx) => v.tilePreview.openFor(idx),
       closeTilePreviewModal: () => v.tilePreview.close(),
+      // การ์ดสกิล: หน้าต่างเลือกเป้าหมาย (Stop / ขโมยพนักงาน)
+      openStealStaffModal: () => v.skillTarget.openSteal(),
+      closeSkillTargetModal: () => v.skillTarget.close(),
       // กล่องเสนอดีลในหน้าต่างอีเวนต์
       openDealOfferBox: (charId, ownerId) => v.eventModal.openDealOfferBox(charId, ownerId),
-      updateDealSlider: (val) => v.eventModal.updateDealSlider(val)
+      updateDealAmount: (val) => v.eventModal.updateDealAmount(val)
     });
   }
 
@@ -134,6 +144,7 @@ export class App {
       }
 
       state.update(data);
+      this.announceSkillLog(data);
 
       // หากยังไม่มี Host แต่มีผู้เล่นในห้อง ให้แต่งตั้งคนแรกเป็น Host อัตโนมัติ
       const players = state.players();
@@ -147,40 +158,44 @@ export class App {
     });
   }
 
-  renderAll() {
+  /**
+   * เด้ง Toast ให้ทุกคนเมื่อมีคนใช้การ์ดสกิล (อ่านจาก lastSkillLog)
+   * ข้อมูลชุดแรกที่ได้รับถือเป็นฐาน ไม่เด้งซ้ำของเก่าตอนเปิดหน้าเว็บ/รีเฟรช
+   */
+  announceSkillLog(data) {
+    const log = data.lastSkillLog;
+    const key = log ? `${log.timestamp}|${log.text}` : null;
+    if (this.lastSkillLogKey === undefined) {
+      this.lastSkillLogKey = key;
+      return;
+    }
+    if (key && key !== this.lastSkillLogKey) {
+      this.ctx.toast.show(log.text, 'info');
+    }
+    this.lastSkillLogKey = key;
+  }
+
+  /** เลือกหน้าจอที่ควรแสดงตามสถานะห้อง */
+  pickScreen() {
     const { state, session } = this.ctx;
-    const s = this.screens;
+    if (state.isBanned()) return 'banned';
+    if (state.phase === 'gameover') return 'gameover';
+    if (state.phase === 'playing' && (state.isInRoom() || session.isSpectator)) return 'game';
+    if (state.phase === 'lobby' && state.isInRoom()) return 'lobby';
+    return 'join';
+  }
+
+  renderAll() {
+    const { state } = this.ctx;
     if (!state.ready) return;
 
-    // ซ่อนทุกหน้าจอก่อน
-    Object.values(s).forEach(screen => screen.hide());
     document.getElementById('header-reset-btn').classList.toggle('hidden', !state.isHost());
 
-    // 1. ถูกเตะออกจากห้อง
-    if (state.isBanned()) {
-      s.banned.enter();
-      return;
-    }
-
-    // 2. หน้าจบเกม
-    if (state.phase === 'gameover') {
-      s.gameover.enter();
-      return;
-    }
-
-    // 3. หน้ากระดานเกม (ผู้เล่นในห้อง หรือ โหมดผู้ชม)
-    if (state.phase === 'playing' && (state.isInRoom() || session.isSpectator)) {
-      s.game.enter();
-      return;
-    }
-
-    // 4. หน้าล็อบบี้ (ผู้เล่นที่เข้าร่วมห้องแล้ว)
-    if (state.phase === 'lobby' && state.isInRoom()) {
-      s.lobby.enter();
-      return;
-    }
-
-    // 5. หน้ากรอกชื่อเข้าห้อง / เลือกโหมดผู้ชม
-    s.join.enter();
+    // ซ่อนเฉพาะหน้าจออื่น แล้ววาดหน้าที่ต้องแสดง (ไม่ซ่อนแล้วโชว์ซ้ำ จึงไม่รีเซ็ตสถานะหน้าต่างที่เปิดอยู่)
+    const target = this.pickScreen();
+    Object.entries(this.screens).forEach(([name, screen]) => {
+      if (name !== target) screen.hide();
+    });
+    this.screens[target].enter();
   }
 }
