@@ -1,11 +1,12 @@
 import { BaseActions } from './BaseActions.js';
 import { TileFactory } from '../core/TileFactory.js';
 import { generateRandomMarketPrices } from '../core/roomFactory.js';
-import { STARTING_MONEY, STARTING_HAND_SIZE } from '../config/constants.js';
+import { STARTING_MONEY, STARTING_HAND_SIZE, CLOSING_COUNTDOWN_MS } from '../config/constants.js';
 import { formatMoney, setDice3DFace } from '../utils/helpers.js';
 import { drawRandomSkillCards } from '../data/skillCards.js';
 import {
-  advanceTurn, eventOwnerIdOf, hasPendingEventIn, isCharStoppedIn, isValidHelperIn
+  advanceTurn, eventOwnerIdOf, hasPendingEventIn, isValidHelperIn,
+  missingCharsIn, closingCountdownRequired
 } from '../core/turnLogic.js';
 
 const DICE_FACES = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
@@ -62,6 +63,7 @@ export class GameActions extends BaseActions {
         usedProxyChars: {},
         proxyOffers: {},
         stoppedChars: {},
+        closing: null,
         lastSkillLog: null,
         gameOverReason: null
       });
@@ -187,7 +189,8 @@ export class GameActions extends BaseActions {
         activeDeal: null,
         usedProxyChars: {},
         proxyOffers: {},
-        stoppedChars: {}
+        stoppedChars: {},
+        closing: null
       });
       this.toast.show(
         unclearedCount === 1
@@ -204,15 +207,25 @@ export class GameActions extends BaseActions {
   }
 
   // ---------- เคลียร์ / ข้ามอีเวนต์ (ทำเป็น transaction เดียว: จ่ายเงิน + ปิดช่อง + เปลี่ยนเทิร์น) ----------
+  //
+  // ปุ่ม "เคลียร์อีเวนต์" เรียกเมธอดนี้ และมี 2 จังหวะเมื่อในห้องมีผู้เล่นคนอื่น:
+  //   1) กดครั้งแรก (อาชีพครบ) → เริ่มนับถอยหลัง CLOSING_COUNTDOWN_MS (บันทึก room.closing ทุกคนเห็นตัวนับ)
+  //      ระหว่างนับ คนอื่นใช้การ์ด Stop / แย่งดีล ขัดได้ — ถ้าสำเร็จ การนับจะถูกยกเลิก
+  //   2) เมื่อครบเวลา ฝั่งเจ้าของอีเวนต์เรียกเมธอดนี้อีกครั้งอัตโนมัติ (ClosingBanner) → จ่ายเงิน + ปิดช่องจริง
+  // ถ้าเล่นคนเดียวในห้อง (ไม่มีใครขัดได้) จะเคลียร์ทันทีโดยไม่นับ
   async completePendingEvent() {
     // เช็กเบื้องต้นฝั่ง client (รองรับกรณีโดนการ์ด "แย่งดีล") แล้วตรวจซ้ำใน transaction
     if (!this.state.isEventOwner()) return;
     const myId = this.session.playerId;
     let netReward = 0;
+    let outcome = 'done';   // 'done' = เคลียร์แล้ว | 'started' = เริ่มนับถอยหลัง | 'invalid' = อาชีพไม่ครบแล้ว ยกเลิกการนับ
+    let note = null;
 
     try {
       const { committed, errMsg } = await this.tx((room, fail) => {
         netReward = 0;
+        outcome = 'done';
+        note = null;
         if (room.phase !== 'playing' || !hasPendingEventIn(room) || eventOwnerIdOf(room) !== myId) {
           return fail('สถานะอีเวนต์เปลี่ยนไปแล้ว กรุณาตรวจสอบอีกครั้ง');
         }
@@ -220,17 +233,33 @@ export class GameActions extends BaseActions {
         const tile = room.tiles?.[tileIdx];
         if (!tile || tile.cleared) return fail('อีเวนต์ช่องนี้ถูกเคลียร์ไปแล้ว');
 
-        const owners = room.charOwners || {};
         const helpers = room.acceptedHelpers || {};
-        const proxies = room.usedProxyChars || {};
 
         // เพื่อนที่ตกลงดีลไว้ ต้องยังอยู่ในห้อง และ (ยังถืออาชีพนั้นโดยไม่โดน Stop) หรือ (เป็นผู้วางการ์ดตัวแทนเสนอไว้)
         const validHelper = (cid) => isValidHelperIn(room, cid);
-        const hasPermanent = (cid) => owners[cid] === myId && !isCharStoppedIn(room, cid, myId);
 
-        const covered = (tile.requiredChars || []).every(cid =>
-          hasPermanent(cid) || validHelper(cid) || Boolean(proxies[cid]));
-        if (!covered) return fail('ยังขาดตัวละครที่จำเป็นสำหรับอีเวนต์นี้');
+        if (missingCharsIn(room, myId).length > 0) {
+          if (room.closing) {
+            // กำลังนับอยู่แต่ของครบไม่แล้ว (เช่น มีผู้เล่นหลุดออกจากห้อง) → ยกเลิกการนับ ไม่ให้ค้าง
+            room.closing = null;
+            outcome = 'invalid';
+            note = 'อาชีพไม่ครบแล้ว การนับถอยหลังถูกยกเลิก';
+            return room;
+          }
+          return fail('ยังขาดตัวละครที่จำเป็นสำหรับอีเวนต์นี้');
+        }
+
+        if (closingCountdownRequired(room, myId)) {
+          const now = this.repo.serverNow();
+          const closing = room.closing;
+          if (!closing || closing.byPlayerId !== myId) {
+            if (room.activeDeal) return fail('มีข้อเสนอดีลค้างอยู่ กรุณารอเพื่อนตอบหรือยกเลิกก่อนจึงจะเคลียร์ได้');
+            room.closing = { byPlayerId: myId, startedAt: now, endsAt: now + CLOSING_COUNTDOWN_MS };
+            outcome = 'started';
+            return room;
+          }
+          if (now < closing.endsAt) return fail('กำลังนับถอยหลัง รอให้ครบเวลาก่อน');
+        }
 
         // แบ่งเงินรางวัลให้เพื่อนที่ช่วยจริงเท่านั้น
         const totalReward = Number(tile.reward || 0);
@@ -257,8 +286,10 @@ export class GameActions extends BaseActions {
       });
 
       if (errMsg) this.toast.show(errMsg, 'warning');
-      else if (committed) this.toast.show(`เคลียร์อีเวนต์สำเร็จ! คุณได้รับสุทธิ ${formatMoney(netReward)}`, 'success');
-      else this.toast.show('เกิดข้อผิดพลาดในการเคลียร์อีเวนต์', 'error');
+      else if (!committed) this.toast.show('เกิดข้อผิดพลาดในการเคลียร์อีเวนต์', 'error');
+      else if (outcome === 'started') this.toast.show('เริ่มนับถอยหลังเคลียร์อีเวนต์ — เพื่อนๆ ยังใช้ Stop ขัดได้', 'info');
+      else if (outcome === 'invalid') this.toast.show(note, 'warning');
+      else this.toast.show(`เคลียร์อีเวนต์สำเร็จ! คุณได้รับสุทธิ ${formatMoney(netReward)}`, 'success');
     } catch (err) {
       console.error('completePendingEvent error:', err);
       this.toast.show('เกิดข้อผิดพลาดในการเคลียร์อีเวนต์', 'error');

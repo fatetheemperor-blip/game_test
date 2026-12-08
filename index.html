@@ -18,6 +18,17 @@
   <!-- Toast แจ้งเตือนมุมบน -->
   <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[90%] max-w-sm pointer-events-none"></div>
 
+  <!-- แถบนับถอยหลังก่อนเคลียร์อีเวนต์ (ทุกคนเห็น ลอยเหนือหน้าต่างทุกบาน เพื่อให้ยังกด Stop ทันขณะเลือกเป้าหมาย) -->
+  <div id="closing-banner" class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-[60] w-[92%] max-w-sm pointer-events-none">
+    <div class="closing-card rounded-2xl border border-amber-400/60 bg-slate-900/95 shadow-2xl px-4 py-2.5 text-center">
+      <div id="closing-banner-title" class="text-sm font-extrabold text-amber-200">⏳ กำลังเคลียร์อีเวนต์</div>
+      <div class="mt-1.5 h-1.5 rounded-full bg-slate-700 overflow-hidden">
+        <div id="closing-banner-bar" class="h-full rounded-full bg-amber-400" style="width:100%"></div>
+      </div>
+      <div id="closing-banner-sub" class="mt-1 text-[11px] text-slate-300"></div>
+    </div>
+  </div>
+
   <!-- แถบหัวเว็บถาวร + สถานะการเชื่อมต่อ Firebase -->
   <header class="sticky top-0 z-30 bg-slate-900/90 backdrop-blur border-b border-slate-800 px-3 sm:px-5 py-2.5">
     <div class="max-w-5xl mx-auto flex items-center justify-between gap-2">

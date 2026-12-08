@@ -22,6 +22,7 @@ export function createEmptyRoomData() {
     proxyOffers: {},      // { [charId]: { [playerId]: { cardUid, playerName } } } ผู้เล่นที่วางการ์ดตัวแทนเสนอช่วยในอีเวนต์นี้
     usedProxyChars: {},   // { [charId]: { usedBy, usedByName } } การ์ดตัวแทนที่ใช้ในอีเวนต์นี้ (ใช้แล้วทิ้ง)
     stoppedChars: {},     // { [charId]: { targetPlayerId, byPlayerName } } อาชีพถาวรที่โดน Stop ในอีเวนต์นี้
+    closing: null,        // { byPlayerId, startedAt, endsAt } ช่วงนับถอยหลังก่อนเคลียร์อีเวนต์ (null = ไม่ได้นับ) — Stop/แย่งดีลยกเลิกได้
     lastSkillLog: null    // { text, timestamp } ไว้เด้ง Toast แจ้งเตือนทุกคนเมื่อมีคนใช้การ์ด
   };
 }

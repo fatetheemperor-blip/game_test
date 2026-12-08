@@ -6,7 +6,7 @@ import { $, esc } from '../../utils/helpers.js';
 
 /**
  * หน้าต่างเลือกเป้าหมายของการ์ดสกิล
- *  - โหมด stop: เลือกอาชีพ (ของผู้เล่นอื่น) ที่อีเวนต์ต้องการเพื่อ Stop
+ *  - โหมด stop: เลือกอาชีพ (ของผู้เล่นอื่น) หรือการ์ดตัวแทนที่วางอยู่บนโต๊ะ ที่อีเวนต์ต้องการเพื่อ Stop
  *  - โหมด steal: เลือกตัวละครถาวร หรือการ์ดตัวแทนจากมือผู้เล่นอื่น เพื่อขโมย
  */
 export class SkillTargetModal extends BaseView {
@@ -20,6 +20,7 @@ export class SkillTargetModal extends BaseView {
       if (!btn || btn.disabled || !this.mode) return;
       const { act, char, player, uid } = btn.dataset;
       if (act === 'stop') window.useStopCard(this.mode.uid, char, player);
+      else if (act === 'stop-proxy') window.useStopCard(this.mode.uid, char, player, 'proxy');
       else if (act === 'steal-perm') window.useStealStaffCards(player, 'permanent', char);
       else if (act === 'steal-proxy') window.useStealStaffCards(player, 'proxy', uid);
       else return;
@@ -60,7 +61,8 @@ export class SkillTargetModal extends BaseView {
       if (!state.hasPendingEvent()) { this.close(); return; }
       $('skill-target-icon').textContent = '🛑';
       $('skill-target-title').textContent = 'การ์ด Stop';
-      $('skill-target-desc').textContent = 'เลือกอาชีพของผู้เล่นที่อีเวนต์นี้ต้องการ เพื่อหยุดไม่ให้ร่วมดีล (การ์ดตัวแทนไม่ถูก Stop)';
+      $('skill-target-desc').textContent =
+        'เลือกอาชีพของผู้เล่น หรือการ์ดตัวแทนที่วางอยู่บนโต๊ะ เพื่อหยุดไม่ให้ร่วมดีล (การ์ดตัวแทนที่ถูก Stop จะหายไปเลย)';
 
       const tile = state.tiles[state.pendingEventTile];
       const rows = (tile?.requiredChars || []).map(cid => {
@@ -73,13 +75,35 @@ export class SkillTargetModal extends BaseView {
         else if (owner.id === myId) note = 'อาชีพของคุณเอง';
         else if (state.data.stoppedChars?.[cid]) note = 'ถูก Stop ไปแล้ว';
         else ok = true;
-        return this.row(
+        let html = this.row(
           `${ch.emoji} ${esc(ch.name)}`,
           owner ? `ของ ${esc(owner.emoji)} ${esc(owner.name)}` : 'ในตลาด',
           ok
             ? `<button type="button" class="mini-btn rose" data-act="stop" data-char="${cid}" data-player="${esc(owner.id)}">🛑 Stop</button>`
             : `<span class="text-[11px] text-slate-500">${esc(note)}</span>`
         );
+
+        // การ์ดตัวแทนที่เพื่อนวางเสนอไว้ (รวมคนที่เจ้าของอีเวนต์ตกลงดีลด้วยแล้ว) — ของตัวเองไม่ต้องแสดง
+        state.proxyOffersFor(cid).filter(o => o.playerId !== myId).forEach(o => {
+          const h = state.data.acceptedHelpers?.[cid];
+          const accepted = Boolean(h && h.viaProxy && h.helperId === o.playerId);
+          html += this.row(
+            `🎭 ตัวแทน${esc(ch.name)}`,
+            `ของ ${esc(o.name)} · ${accepted ? 'ตกลงดีลแล้ว' : 'วางเสนอไว้'}`,
+            `<button type="button" class="mini-btn rose" data-act="stop-proxy" data-char="${cid}" data-player="${esc(o.playerId)}">🛑 Stop</button>`
+          );
+        });
+
+        // การ์ดตัวแทนที่เจ้าของอีเวนต์ใช้เอง (ถ้าไม่ใช่ของเรา)
+        const used = state.data.usedProxyChars?.[cid];
+        if (used && used.usedBy !== myId && state.playerById(used.usedBy)) {
+          html += this.row(
+            `🎭 ตัวแทน${esc(ch.name)}`,
+            `ใช้โดย ${esc(used.usedByName || 'ผู้เล่น')}`,
+            `<button type="button" class="mini-btn rose" data-act="stop-proxy" data-char="${cid}" data-player="${esc(used.usedBy)}">🛑 Stop</button>`
+          );
+        }
+        return html;
       }).join('');
       $('skill-target-list').innerHTML = rows || this.empty('ไม่มีอาชีพที่ Stop ได้');
     } else {

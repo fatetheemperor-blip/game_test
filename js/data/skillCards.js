@@ -1,16 +1,16 @@
 export const SKILL_CARDS = {
   // การ์ดตัวแทนทั้ง 6 อาชีพ (ใช้แทนอาชีพในอีเวนต์ได้ 1 ครั้ง แล้วทิ้ง)
-  proxy_engineer:  { type: 'proxy_engineer',  category: 'proxy', charId: 'engineer',  name: 'ตัวแทน: วิศวกร',    emoji: '🛠️', color: 'cyan',   desc: 'ใช้แทนวิศวกร ใช้เอง หรือวางเสนอช่วยเพื่อน (ไม่ถูก Stop)' },
-  proxy_banker:    { type: 'proxy_banker',    category: 'proxy', charId: 'banker',    name: 'ตัวแทน: นายธนาคาร', emoji: '💰', color: 'amber',  desc: 'ใช้แทนนายธนาคาร ใช้เอง หรือวางเสนอช่วยเพื่อน (ไม่ถูก Stop)' },
-  proxy_detective: { type: 'proxy_detective', category: 'proxy', charId: 'detective', name: 'ตัวแทน: นักสืบ',    emoji: '🔍', color: 'purple', desc: 'ใช้แทนนักสืบ ใช้เอง หรือวางเสนอช่วยเพื่อน (ไม่ถูก Stop)' },
-  proxy_medic:     { type: 'proxy_medic',     category: 'proxy', charId: 'medic',     name: 'ตัวแทน: หมอ',      emoji: '🩺', color: 'emerald',desc: 'ใช้แทนหมอ ใช้เอง หรือวางเสนอช่วยเพื่อน (ไม่ถูก Stop)' },
-  proxy_diplomat:  { type: 'proxy_diplomat',  category: 'proxy', charId: 'diplomat',  name: 'ตัวแทน: นักเจรจา',  emoji: '🤝', color: 'rose',   desc: 'ใช้แทนนักเจรจา ใช้เอง หรือวางเสนอช่วยเพื่อน (ไม่ถูก Stop)' },
-  proxy_explorer:  { type: 'proxy_explorer',  category: 'proxy', charId: 'explorer',  name: 'ตัวแทน: นักผจญภัย', emoji: '🧭', color: 'orange', desc: 'ใช้แทนนักผจญภัย ใช้เอง หรือวางเสนอช่วยเพื่อน (ไม่ถูก Stop)' },
+  proxy_engineer:  { type: 'proxy_engineer',  category: 'proxy', charId: 'engineer',  name: 'ตัวแทน: วิศวกร',    emoji: '🛠️', color: 'cyan',   desc: 'ใช้แทนวิศวกร ใช้เอง หรือวางเสนอช่วยเพื่อน (ถูก Stop ทำลายได้)' },
+  proxy_banker:    { type: 'proxy_banker',    category: 'proxy', charId: 'banker',    name: 'ตัวแทน: นายธนาคาร', emoji: '💰', color: 'amber',  desc: 'ใช้แทนนายธนาคาร ใช้เอง หรือวางเสนอช่วยเพื่อน (ถูก Stop ทำลายได้)' },
+  proxy_detective: { type: 'proxy_detective', category: 'proxy', charId: 'detective', name: 'ตัวแทน: นักสืบ',    emoji: '🔍', color: 'purple', desc: 'ใช้แทนนักสืบ ใช้เอง หรือวางเสนอช่วยเพื่อน (ถูก Stop ทำลายได้)' },
+  proxy_medic:     { type: 'proxy_medic',     category: 'proxy', charId: 'medic',     name: 'ตัวแทน: หมอ',      emoji: '🩺', color: 'emerald',desc: 'ใช้แทนหมอ ใช้เอง หรือวางเสนอช่วยเพื่อน (ถูก Stop ทำลายได้)' },
+  proxy_diplomat:  { type: 'proxy_diplomat',  category: 'proxy', charId: 'diplomat',  name: 'ตัวแทน: นักเจรจา',  emoji: '🤝', color: 'rose',   desc: 'ใช้แทนนักเจรจา ใช้เอง หรือวางเสนอช่วยเพื่อน (ถูก Stop ทำลายได้)' },
+  proxy_explorer:  { type: 'proxy_explorer',  category: 'proxy', charId: 'explorer',  name: 'ตัวแทน: นักผจญภัย', emoji: '🧭', color: 'orange', desc: 'ใช้แทนนักผจญภัย ใช้เอง หรือวางเสนอช่วยเพื่อน (ถูก Stop ทำลายได้)' },
 
   // การ์ดแอคชันพิเศษ 3 แบบ
   stop: {
     type: 'stop', category: 'action', name: 'การ์ด Stop', emoji: '🛑', color: 'red',
-    desc: 'หยุดอาชีพถาวรของผู้เล่นเป้าหมายไม่ให้ร่วมดีลในตานี้ (แต่การ์ดตัวแทนยังใช้ได้)'
+    desc: 'หยุดอาชีพถาวร หรือทำลายการ์ดตัวแทนที่วางบนโต๊ะ ไม่ให้ร่วมดีลตานี้'
   },
   hijack: {
     type: 'hijack', category: 'action', name: 'การ์ดแย่งดีล', emoji: '⚡', color: 'yellow',

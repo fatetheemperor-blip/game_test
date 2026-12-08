@@ -1,5 +1,5 @@
 import { CHARACTERS } from '../models/characters/index.js';
-import { maxDealTotal } from './turnLogic.js';
+import { maxDealTotal, closingCountdownRequired } from './turnLogic.js';
 
 /**
  * ตัวห่อข้อมูลห้อง (snapshot ล่าสุดจาก Firebase) พร้อมเมธอดอ่านข้อมูลที่ใช้บ่อย
@@ -146,6 +146,19 @@ export class GameState {
     if (!this.hasPendingEvent()) return [];
     const tile = this.tiles[this.pendingEventTile];
     return (tile?.requiredChars || []).filter(cid => !this.isEventCharCovered(cid));
+  }
+
+  /** ข้อมูลการนับถอยหลังก่อนปิดอีเวนต์ { byPlayerId, startedAt, endsAt } หรือ null ถ้าไม่ได้นับอยู่ */
+  closingInfo() {
+    const c = this.data?.closing;
+    if (this.phase !== 'playing' || !this.hasPendingEvent() || !c || !c.endsAt) return null;
+    return c;
+  }
+
+  /** เคลียร์อีเวนต์ครั้งนี้ต้องผ่านช่วงนับถอยหลังหรือไม่ (มีผู้เล่นคนอื่นในห้อง) */
+  closingRequired() {
+    const ownerId = this.eventOwnerId();
+    return Boolean(this.data && ownerId && closingCountdownRequired(this.data, ownerId));
   }
 
   // ตรวจสอบว่าอาชีพถาวรของผู้เล่นคนนี้โดน Stop อยู่หรือไม่

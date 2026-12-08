@@ -3,8 +3,10 @@ import { SKILL_CARDS, drawRandomSkillCards } from '../data/skillCards.js';
 import { MAX_HAND_SIZE, DRAW_CARD_COUNT, STEAL_STAFF_REQUIRED } from '../config/constants.js';
 import {
   advanceTurn, eventOwnerIdOf, hasPendingEventIn, handIn, setHandIn, isCharStoppedIn,
-  isValidHelperIn
+  isValidHelperIn, cancelClosingIn
 } from '../core/turnLogic.js';
+
+const CLOSING_LOCK_MSG = 'กำลังนับถอยหลังปิดอีเวนต์อยู่ ตอนนี้ใช้ได้เฉพาะการ์ด Stop / แย่งดีล';
 
 /**
  * การ์ดสกิลทุกใบทำงานเป็น transaction: ตรวจสิทธิ์/เงื่อนไขจากข้อมูลห้องล่าสุดบนเซิร์ฟเวอร์
@@ -16,7 +18,8 @@ export class SkillCardActions extends BaseActions {
       chooseDrawCardsInsteadOfDeal: () => this.chooseDrawCardsInsteadOfDeal(),
       useProxyCard: (cardUid) => this.useProxyCard(cardUid),
       offerProxyCard: (cardUid) => this.offerProxyCard(cardUid),
-      useStopCard: (cardUid, charId, targetPlayerId) => this.useStopCard(cardUid, charId, targetPlayerId),
+      // kind: 'char' = หยุดอาชีพถาวรของผู้เล่น (ค่าเริ่มต้น) | 'proxy' = ทำลายการ์ดตัวแทนที่วางอยู่บนโต๊ะ
+      useStopCard: (cardUid, charId, targetPlayerId, kind) => this.useStopCard(cardUid, charId, targetPlayerId, kind),
       useHijackCard: (cardUid) => this.useHijackCard(cardUid),
       useStealStaffCards: (targetPlayerId, stealMode, targetValue) =>
         this.useStealStaffCards(targetPlayerId, stealMode, targetValue)
@@ -73,6 +76,7 @@ export class SkillCardActions extends BaseActions {
         if (room.phase !== 'playing' || !hasPendingEventIn(room)) {
           return fail('ใช้การ์ดตัวแทนได้เมื่อมีอีเวนต์กำลังเปิดอยู่เท่านั้น');
         }
+        if (room.closing) return fail(CLOSING_LOCK_MSG);
         if (!room.players?.[myId]) return fail('คุณไม่ได้อยู่ในเกมนี้');
         const ownerId = eventOwnerIdOf(room);
         if (ownerId !== myId) return fail('ใช้การ์ดตัวแทนตรงๆ ได้เฉพาะเจ้าของอีเวนต์ (เพื่อนให้ใช้ "วางเสนอ")');
@@ -118,6 +122,7 @@ export class SkillCardActions extends BaseActions {
         if (room.phase !== 'playing' || !hasPendingEventIn(room)) {
           return fail('วางการ์ดเสนอช่วยได้เมื่อมีอีเวนต์กำลังเปิดอยู่เท่านั้น');
         }
+        if (room.closing) return fail(CLOSING_LOCK_MSG);
         if (!room.players?.[myId]) return fail('คุณไม่ได้อยู่ในเกมนี้');
         const ownerId = eventOwnerIdOf(room);
         if (ownerId === myId) return fail('คุณเป็นเจ้าของอีเวนต์ ใช้การ์ดตัวแทนของตัวเองได้เลย');
@@ -156,8 +161,11 @@ export class SkillCardActions extends BaseActions {
     }
   }
 
-  // 3) การ์ด Stop: หยุดอาชีพถาวรของผู้เล่นเป้าหมายในอีเวนต์ที่เปิดอยู่ (ใช้ได้ทุกเมื่อที่มีอีเวนต์)
-  async useStopCard(cardUid, charId, targetPlayerId) {
+  // 3) การ์ด Stop ใช้ได้ทุกเมื่อที่มีอีเวนต์ (รวมถึงช่วงนับถอยหลังก่อนเคลียร์ — Stop สำเร็จจะยกเลิกการนับ)
+  //    kind = 'char'  : หยุดอาชีพถาวรของผู้เล่นเป้าหมาย (อาชีพนั้นช่วยดีลไม่ได้ในตานี้)
+  //    kind = 'proxy' : ทำลายการ์ดตัวแทนของเป้าหมายที่วางอยู่บนโต๊ะ (ข้อเสนอที่วางไว้ หรือที่เจ้าของอีเวนต์ใช้เอง)
+  //                     การ์ดตัวแทนนั้นหายไปเลย ไม่คืนให้ใคร (เจ้าของการ์ดเสียไปแล้วตั้งแต่ตอนวาง) แต่วางใบใหม่ซ้ำได้
+  async useStopCard(cardUid, charId, targetPlayerId, kind = 'char') {
     const myId = this.session.playerId;
     const myName = this.state.me()?.name || 'ผู้เล่น';
 
@@ -166,13 +174,21 @@ export class SkillCardActions extends BaseActions {
         if (room.phase !== 'playing' || !hasPendingEventIn(room)) {
           return fail('ใช้การ์ด Stop ได้เมื่อมีอีเวนต์กำลังเปิดอยู่เท่านั้น');
         }
+        if (kind !== 'char' && kind !== 'proxy') return fail('รูปแบบการ Stop ไม่ถูกต้อง');
         if (!targetPlayerId || targetPlayerId === myId) return fail('ไม่สามารถ Stop ตัวเองได้');
         if (!room.players?.[targetPlayerId]) return fail('ไม่พบผู้เล่นเป้าหมาย');
-        if (room.charOwners?.[charId] !== targetPlayerId) return fail('เป้าหมายไม่ได้ถืออาชีพนี้');
+        if (kind === 'char' && room.charOwners?.[charId] !== targetPlayerId) return fail('เป้าหมายไม่ได้ถืออาชีพนี้');
 
         const tile = room.tiles?.[room.pendingEventTile];
         if (!tile?.requiredChars?.includes(charId)) return fail('อีเวนต์นี้ไม่ได้ต้องการอาชีพนี้');
-        if (room.stoppedChars?.[charId]) return fail('อาชีพนี้ถูก Stop ไปแล้ว');
+
+        if (kind === 'proxy') {
+          const hasOffer = Boolean(room.proxyOffers?.[charId]?.[targetPlayerId]);
+          const hasUsed = room.usedProxyChars?.[charId]?.usedBy === targetPlayerId;
+          if (!hasOffer && !hasUsed) return fail('ไม่พบการ์ดตัวแทนของเป้าหมายในอีเวนต์นี้');
+        } else if (room.stoppedChars?.[charId]) {
+          return fail('อาชีพนี้ถูก Stop ไปแล้ว');
+        }
 
         const hand = handIn(room, myId);
         const idx = hand.findIndex(c => c.uid === cardUid && c.type === 'stop');
@@ -180,19 +196,31 @@ export class SkillCardActions extends BaseActions {
         hand.splice(idx, 1);
         setHandIn(room, myId, hand);
 
-        if (!room.stoppedChars) room.stoppedChars = {};
-        room.stoppedChars[charId] = { targetPlayerId, byPlayerName: myName };
-
-        // ถ้าเป้าหมายเคยตกลงดีลด้วยอาชีพนี้ไว้แล้ว ให้ยกเลิกสิทธิ์ช่วยนั้นออก
-        if (room.acceptedHelpers?.[charId]?.helperId === targetPlayerId) {
-          delete room.acceptedHelpers[charId];
-        }
-        if (room.activeDeal?.charId === charId && room.activeDeal?.targetPlayerId === targetPlayerId) {
-          room.activeDeal = null;
-        }
-
         const targetName = room.players[targetPlayerId].name || 'ผู้เล่น';
-        room.lastSkillLog = { text: `🛑 ${myName} ใช้การ์ด Stop หยุดอาชีพของ ${targetName}!`, timestamp: Date.now() };
+        const helper = room.acceptedHelpers?.[charId];
+        const deal = room.activeDeal;
+        let text;
+
+        if (kind === 'proxy') {
+          // ทำลายการ์ดตัวแทน + ยกเลิกดีลที่ผูกกับการ์ดใบนั้น
+          if (room.proxyOffers?.[charId]) delete room.proxyOffers[charId][targetPlayerId];
+          if (room.usedProxyChars?.[charId]?.usedBy === targetPlayerId) delete room.usedProxyChars[charId];
+          if (helper && helper.helperId === targetPlayerId && helper.viaProxy) delete room.acceptedHelpers[charId];
+          if (deal && deal.charId === charId && deal.targetPlayerId === targetPlayerId && deal.viaProxy) room.activeDeal = null;
+          text = `🛑 ${myName} ใช้การ์ด Stop ทำลายการ์ดตัวแทนของ ${targetName}!`;
+        } else {
+          if (!room.stoppedChars) room.stoppedChars = {};
+          room.stoppedChars[charId] = { targetPlayerId, byPlayerName: myName };
+          // ถ้าเป้าหมายเคยตกลงดีลด้วย "ตัวละคร" นี้ไว้แล้ว ให้ยกเลิกสิทธิ์ช่วยนั้นออก
+          // (ดีลที่ใช้การ์ดตัวแทนไม่เกี่ยวกับตัวละครถาวร จึงไม่ถูกกระทบ)
+          if (helper && helper.helperId === targetPlayerId && !helper.viaProxy) delete room.acceptedHelpers[charId];
+          if (deal && deal.charId === charId && deal.targetPlayerId === targetPlayerId && !deal.viaProxy) room.activeDeal = null;
+          text = `🛑 ${myName} ใช้การ์ด Stop หยุดอาชีพของ ${targetName}!`;
+        }
+
+        // Stop สำเร็จ = ขัดจังหวะ ยกเลิกการนับถอยหลังปิดอีเวนต์ (ถ้ามี)
+        if (cancelClosingIn(room)) text += ' — ยกเลิกการนับถอยหลัง';
+        room.lastSkillLog = { text, timestamp: Date.now() };
         return room;
       }));
     } catch (err) {
@@ -225,6 +253,7 @@ export class SkillCardActions extends BaseActions {
         room.acceptedHelpers = {};
         room.proxyOffers = {};
         room.activeDeal = null;
+        cancelClosingIn(room); // เจ้าของเปลี่ยน → การนับถอยหลังของเจ้าของเดิมเป็นโมฆะ
         room.lastSkillLog = { text: `⚡ ${myName} ใช้การ์ดแย่งดีล! ยึดอีเวนต์นี้ไปครองทันที!`, timestamp: Date.now() };
         return room;
       }));
@@ -254,17 +283,22 @@ export class SkillCardActions extends BaseActions {
         }
 
         let stolenCard = null;
+        let closingCancelled = false;
         if (stealMode === 'permanent') {
           if (room.charOwners?.[targetValue] !== targetPlayerId) return fail('เป้าหมายไม่ได้ถือตัวละครนี้แล้ว');
           room.charOwners[targetValue] = myId;
 
-          // เพื่อนที่เคยตกลงช่วยด้วยอาชีพนี้ ไม่ได้เป็นเจ้าของแล้ว ให้ถอนออก
-          if (room.acceptedHelpers?.[targetValue]?.helperId === targetPlayerId) {
+          // เพื่อนที่เคยตกลงช่วยด้วย "ตัวละคร" นี้ ไม่ได้เป็นเจ้าของแล้ว ให้ถอนออก (ดีลที่ใช้การ์ดตัวแทนไม่เกี่ยว)
+          const helper = room.acceptedHelpers?.[targetValue];
+          if (helper && helper.helperId === targetPlayerId && !helper.viaProxy) {
             delete room.acceptedHelpers[targetValue];
           }
-          if (room.activeDeal?.charId === targetValue && room.activeDeal?.targetPlayerId === targetPlayerId) {
+          const deal = room.activeDeal;
+          if (deal && deal.charId === targetValue && deal.targetPlayerId === targetPlayerId && !deal.viaProxy) {
             room.activeDeal = null;
           }
+          // ผู้ถือตัวละครเปลี่ยนมือกลางอีเวนต์ → ยกเลิกการนับถอยหลัง
+          closingCancelled = cancelClosingIn(room);
         } else {
           const targetHand = handIn(room, targetPlayerId);
           const tIdx = targetHand.findIndex(c => c.uid === targetValue && SKILL_CARDS[c.type]?.category === 'proxy');
@@ -284,7 +318,7 @@ export class SkillCardActions extends BaseActions {
 
         const targetName = room.players[targetPlayerId].name || 'ผู้เล่น';
         room.lastSkillLog = {
-          text: `🕵️ ${myName} ใช้การ์ดขโมยพนักงาน ${STEAL_STAFF_REQUIRED} ใบ ขโมย${stealMode === 'permanent' ? 'ตัวละครถาวร' : 'การ์ดตัวแทน'}จาก ${targetName}!`,
+          text: `🕵️ ${myName} ใช้การ์ดขโมยพนักงาน ${STEAL_STAFF_REQUIRED} ใบ ขโมย${stealMode === 'permanent' ? 'ตัวละครถาวร' : 'การ์ดตัวแทน'}จาก ${targetName}!${closingCancelled ? ' — ยกเลิกการนับถอยหลัง' : ''}`,
           timestamp: Date.now()
         };
         return room;

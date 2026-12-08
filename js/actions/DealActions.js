@@ -45,6 +45,7 @@ export class DealActions extends BaseActions {
         if (room.phase !== 'playing' || !hasPendingEventIn(room) || eventOwnerIdOf(room) !== myId) {
           return fail('ตอนนี้คุณไม่มีสิทธิ์เสนอดีล');
         }
+        if (room.closing) return fail('กำลังนับถอยหลังปิดอีเวนต์อยู่ เสนอดีลเพิ่มไม่ได้แล้ว');
         if (room.activeDeal) return fail('มีข้อเสนอดีลค้างอยู่ กรุณายกเลิกข้อเสนอเดิมก่อน');
 
         const tile = room.tiles?.[room.pendingEventTile];

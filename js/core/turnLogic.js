@@ -70,6 +70,30 @@ export function isValidHelperIn(room, charId) {
   return room.charOwners?.[charId] === h.helperId && !isCharStoppedIn(room, charId, h.helperId);
 }
 
+/** อาชีพที่อีเวนต์ปัจจุบันยังขาดอยู่ (มองจากเจ้าของอีเวนต์) — ว่าง = ครบแล้ว */
+export function missingCharsIn(room, ownerId) {
+  const tile = room.tiles?.[room.pendingEventTile];
+  return (tile?.requiredChars || []).filter(cid => {
+    const hasPermanent = room.charOwners?.[cid] === ownerId && !isCharStoppedIn(room, cid, ownerId);
+    return !(hasPermanent || isValidHelperIn(room, cid) || room.usedProxyChars?.[cid]);
+  });
+}
+
+/**
+ * ต้องมีช่วงนับถอยหลังก่อนเคลียร์อีเวนต์หรือไม่
+ * = มีผู้เล่นคนอื่นอยู่ในห้อง (ที่อาจถือ Stop / แย่งดีล) ถ้าเล่นคนเดียวก็เคลียร์ทันที
+ */
+export function closingCountdownRequired(room, ownerId) {
+  return sortedPlayers(room).some(p => p.id !== ownerId);
+}
+
+/** ยกเลิกการนับถอยหลัง (คืน true ถ้าเดิมกำลังนับอยู่) */
+export function cancelClosingIn(room) {
+  const wasClosing = Boolean(room.closing);
+  room.closing = null;
+  return wasClosing;
+}
+
 /** ล้างสถานะของอีเวนต์ที่กำลังเปิดอยู่ */
 export function clearEventState(room) {
   room.pendingEventTile = null;
@@ -79,6 +103,7 @@ export function clearEventState(room) {
   room.usedProxyChars = {};
   room.proxyOffers = {};
   room.stoppedChars = {};
+  room.closing = null;
 }
 
 /** ปิดอีเวนต์ + เปลี่ยนเทิร์น + สุ่มราคาตลาดใหม่ (หรือจบเกมถ้าเคลียร์ครบทุกช่อง) */
@@ -137,6 +162,8 @@ export function removePlayerFromRoom(room, targetId) {
       (room.activeDeal.fromPlayerId === targetId || room.activeDeal.targetPlayerId === targetId)) {
     room.activeDeal = null;
   }
+  // มีคนหายไปกลางอีเวนต์ = สถานะครบ/ไม่ครบอาจเปลี่ยน ให้ยกเลิกการนับถอยหลัง (เจ้าของกดเริ่มใหม่ได้)
+  cancelClosingIn(room);
 
   const remaining = sortedPlayers(room);
   const n = remaining.length;

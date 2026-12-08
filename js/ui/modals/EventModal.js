@@ -1,7 +1,7 @@
 import { BaseView } from '../BaseView.js';
 import { getChar } from '../../models/characters/index.js';
 import { SKILL_CARDS } from '../../data/skillCards.js';
-import { MAX_HAND_SIZE } from '../../config/constants.js';
+import { MAX_HAND_SIZE, CLOSING_COUNTDOWN_MS } from '../../config/constants.js';
 import { $, esc, formatMoney } from '../../utils/helpers.js';
 
 /**
@@ -164,8 +164,15 @@ export class EventModal extends BaseView {
       </div>`;
     $('event-modal-reqs').innerHTML = rows + hint;
 
-    // ปุ่มหลัก
-    $('event-complete-btn').disabled = !allCovered;
+    // ปุ่มหลัก: ถ้ามีผู้เล่นอื่นในห้อง การกดเคลียร์จะเริ่มนับถอยหลังก่อน (ให้เพื่อนมีเวลา Stop) แล้วเคลียร์ให้อัตโนมัติเมื่อครบเวลา
+    const closing = state.closingInfo();
+    const completeBtn = $('event-complete-btn');
+    completeBtn.disabled = !allCovered || Boolean(closing);
+    completeBtn.textContent = closing
+      ? '⏳ กำลังนับถอยหลัง... (เพื่อนยัง Stop ได้)'
+      : state.closingRequired()
+        ? `✅ เคลียร์อีเวนต์ (นับถอยหลัง ${Math.round(CLOSING_COUNTDOWN_MS / 1000)} วิ)`
+        : '✅ เคลียร์อีเวนต์ & รับเงินรางวัล';
     const handFull = state.myHand().length >= MAX_HAND_SIZE;
     const drawBtn = $('event-draw-cards-btn');
     drawBtn.disabled = handFull;

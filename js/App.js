@@ -18,6 +18,7 @@ import { ResetConfirmModal } from './ui/modals/ResetConfirmModal.js';
 import { TilePreviewModal } from './ui/modals/TilePreviewModal.js';
 import { SkillTargetModal } from './ui/modals/SkillTargetModal.js';
 import { SkillHand } from './ui/SkillHand.js';
+import { ClosingBanner } from './ui/ClosingBanner.js';
 
 import { LobbyActions } from './actions/LobbyActions.js';
 import { GameActions } from './actions/GameActions.js';
@@ -57,7 +58,8 @@ export class App {
       resetModal: new ResetConfirmModal(ctx),
       tilePreview: new TilePreviewModal(ctx),
       skillTarget: new SkillTargetModal(ctx),
-      skillHand: new SkillHand(ctx)
+      skillHand: new SkillHand(ctx),
+      closingBanner: new ClosingBanner(ctx)
     };
 
     this.screens = {

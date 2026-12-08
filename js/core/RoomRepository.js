@@ -12,6 +12,17 @@ export class RoomRepository {
     this.db = getDatabase(this.app);
     this.roomRef = ref(this.db, ROOM_PATH);
     this.connectedRef = ref(this.db, ".info/connected");
+
+    // ส่วนต่างระหว่างนาฬิกาเครื่องนี้กับเซิร์ฟเวอร์ Firebase (ms) — ใช้ให้ตัวนับถอยหลังของทุกคนตรงกัน
+    this.serverOffset = 0;
+    onValue(ref(this.db, ".info/serverTimeOffset"), snap => {
+      this.serverOffset = Number(snap.val()) || 0;
+    });
+  }
+
+  /** เวลาปัจจุบันตามเซิร์ฟเวอร์ (ms) */
+  serverNow() {
+    return Date.now() + this.serverOffset;
   }
 
   onConnection(callback) {

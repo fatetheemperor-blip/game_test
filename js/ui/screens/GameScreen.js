@@ -28,6 +28,7 @@ export class GameScreen extends BaseScreen {
     v.tilePreview.close();
     v.skillTarget.close();
     v.skillHand.hide();
+    v.closingBanner.hide();
   }
 
   render() {
@@ -44,6 +45,7 @@ export class GameScreen extends BaseScreen {
     views.marketModal.render();
     views.tilePreview.render();
     views.skillTarget.render();
+    views.closingBanner.render();
   }
 
   // ---------- แถบผู้เล่นด้านบน ----------
@@ -119,7 +121,8 @@ export class GameScreen extends BaseScreen {
       const missingIds = state.missingEventChars();
       const missing = missingIds.map(cid => getChar(cid)?.emoji || '').join('');
       const offerCount = missingIds.reduce((n, cid) => n + state.proxyOffersFor(cid).length, 0);
-      badge += missing ? ` · ขาด ${missing}${offerCount ? ` · 🎭×${offerCount}` : ''}` : ' · ครบแล้ว ✅';
+      badge += missing ? ` · ขาด ${missing}${offerCount ? ` · 🎭×${offerCount}` : ''}`
+        : state.closingInfo() ? ' · ⏳ กำลังนับถอยหลังเคลียร์' : ' · ครบแล้ว ✅';
     }
     $('current-turn-badge').innerHTML = badge;
 
