@@ -281,7 +281,7 @@ export class GameActions extends BaseActions {
         room.players[myId].money = Number(room.players[myId].money || 0) + netReward;
         room.tiles[tileIdx].cleared = true;
 
-        advanceTurn(room); // ปิดอีเวนต์ + เปลี่ยนเทิร์น (หรือจบเกมถ้าเคลียร์ครบ)
+        advanceTurn(room); 
         return room;
       });
 
