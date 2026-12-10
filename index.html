@@ -112,17 +112,25 @@
           <p class="text-xs sm:text-sm text-slate-400">เลือกได้คนละ 1 ตัวละคร </p>
         </div>
 
-        <!-- ช่องแก้ชื่อเล่น + ปุ่มออกจากห้อง -->
-        <div class="flex flex-col sm:flex-row items-stretch sm:items-end gap-2 w-full sm:w-auto">
-          <div class="bg-slate-900/80 p-2.5 rounded-2xl border border-slate-700 flex-1 sm:w-52">
-            <label for="nickname-input" class="block text-[11px] text-slate-400 mb-1">ชื่อเล่นของคุณ</label>
-            <input id="nickname-input" type="text" maxlength="16" placeholder="พิมพ์ชื่อเล่น..."
-              class="w-full bg-slate-800 text-white text-sm font-semibold px-3 py-1.5 rounded-xl border border-slate-600 focus:outline-none focus:border-amber-400"
-              oninput="handleNicknameInput(this.value)">
+        <!-- ปุ่มออกจากห้อง -->
+        <button onclick="leaveRoom()" class="btn-game self-start sm:self-auto px-6 py-3.5 rounded-2xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 font-bold text-base shrink-0">
+          ออกจากห้อง
+        </button>
+      </div>
+
+      <!-- เลือกตัวหมาก + ช่องแก้ชื่อเล่น -->
+      <div class="border-t border-slate-700/70 pt-3.5 mb-3.5 flex flex-col sm:flex-row sm:items-end gap-3">
+        <div class="flex-1 min-w-0">
+          <div class="text-xs font-bold text-slate-300 mb-2"> เลือกตัวหมากของคุณ</div>
+          <div id="lobby-avatar-picker" class="flex flex-wrap gap-2">
+            <!-- สร้างด้วย JS -->
           </div>
-          <button onclick="leaveRoom()" class="btn-game px-3.5 py-2.5 rounded-2xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 font-bold text-xs shrink-0">
-             ออกจากห้อง
-          </button>
+        </div>
+        <div class="bg-slate-900/80 p-2.5 rounded-2xl border border-slate-700 w-full sm:w-52 shrink-0">
+          <label for="nickname-input" class="block text-[11px] text-slate-400 mb-1">ชื่อเล่นของคุณ</label>
+          <input id="nickname-input" type="text" maxlength="16" placeholder="พิมพ์ชื่อเล่น..."
+            class="w-full bg-slate-800 text-white text-sm font-semibold px-3 py-1.5 rounded-xl border border-slate-600 focus:outline-none focus:border-amber-400"
+            oninput="handleNicknameInput(this.value)">
         </div>
       </div>
 
@@ -143,19 +151,8 @@
       <!-- สร้างด้วย JS -->
     </div>
 
-    <!-- พรีวิวการ์ดที่เหลือเข้าตลาดตัวละคร -->
-    <div class="bg-slate-800/70 border border-dashed border-amber-400/40 rounded-3xl p-4 mb-5">
-      <div class="flex items-center justify-between gap-2 mb-2">
-        <div class="flex items-center gap-2 text-amber-300 font-bold text-sm">
-        <span id="lobby-market-count" class="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-semibold">6 ใบ</span>
-      </div>
-      <div id="lobby-market-preview" class="flex flex-wrap gap-2">
-        <!-- สร้างด้วย JS -->
-      </div>
-    </div>
-
     <!-- ปุ่มเริ่มเกม (เฉพาะ Host) หรือข้อความรอ Host -->
-    <div id="host-start-area">
+    <div id="host-start-area" class="mt-12">
       <button id="start-game-btn" onclick="startGame()" disabled class="hidden btn-game w-full py-4 rounded-2xl font-extrabold text-base sm:text-lg bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 text-white disabled:opacity-40 disabled:cursor-not-allowed">
         🚀 เริ่มเกมเลย!
       </button>

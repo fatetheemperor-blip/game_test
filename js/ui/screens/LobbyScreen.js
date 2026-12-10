@@ -1,6 +1,7 @@
 import { BaseScreen } from './BaseScreen.js';
 import { CHARACTERS, getChar } from '../../models/characters/index.js';
-import { MAX_PLAYERS } from '../../config/constants.js';
+import { MAX_PLAYERS, PLAYER_EMOJIS } from '../../config/constants.js';
+import { pixelSprite } from '../pixelTokens.js';
 import { $, esc, toggle, uniqueSvg } from '../../utils/helpers.js';
 
 /** ล็อบบี้: เลือกการ์ดตัวละคร ดูรายชื่อผู้เล่น และปุ่มเริ่มเกมของ Host */
@@ -10,6 +11,10 @@ export class LobbyScreen extends BaseScreen {
     $('lobby-characters-grid').addEventListener('click', (e) => {
       const card = e.target.closest('[data-char-id]');
       if (card && !card.disabled) window.selectCharacterInLobby(card.dataset.charId);
+    });
+    $('lobby-avatar-picker').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-avatar]');
+      if (btn && !btn.disabled) window.selectAvatarInLobby(btn.dataset.avatar);
     });
   }
 
@@ -29,13 +34,26 @@ export class LobbyScreen extends BaseScreen {
     status.textContent = myChar ? `✅ เลือก ${myChar.emoji} ${myChar.name} แล้ว` : 'ยังไม่ได้เลือกการ์ด';
     status.className = 'text-xs font-medium ' + (myChar ? 'text-emerald-300' : 'text-amber-300');
 
+    // ตัวเลือกโปรไฟล์ (ตัวหมากพิกเซล)
+    $('lobby-avatar-picker').innerHTML = PLAYER_EMOJIS.map(emo => {
+      const owner = players.find(p => p.emoji === emo);
+      const mine = owner?.id === myId;
+      const taken = Boolean(owner) && !mine;
+      return `
+        <button type="button" data-avatar="${emo}" ${taken ? 'disabled' : ''}
+          class="avatar-opt ${mine ? 'mine' : ''} ${taken ? 'taken' : ''}"
+          title="${taken ? `${esc(owner.name)} ใช้อยู่` : mine ? 'ตัวของคุณ' : 'เลือกตัวนี้'}">
+          ${pixelSprite(emo) || emo}
+        </button>`;
+    }).join('');
+
     // รายชื่อผู้เล่น
     $('lobby-player-count').textContent = String(players.length);
     $('lobby-players-list').innerHTML = players.map(p => {
       const c = getChar(state.ownedCharsOf(p.id)[0]);
       return `
         <div class="flex items-center gap-2 rounded-2xl bg-slate-900/70 border px-3 py-2" style="border-color:${esc(p.color)}">
-          <span class="text-xl">${esc(p.emoji)}</span>
+          <span class="avatar-mini">${pixelSprite(p.emoji) || esc(p.emoji)}</span>
           <div class="min-w-0 flex-1">
             <div class="text-sm font-bold text-white truncate">${esc(p.name)}${state.data.hostId === p.id ? ' 👑' : ''}${p.id === myId ? ' <span class="text-[10px] text-amber-300">(คุณ)</span>' : ''}</div>
             <div class="text-[11px] ${c ? 'text-emerald-300' : 'text-slate-500'}">${c ? `${c.emoji} ${esc(c.name)}` : 'ยังไม่เลือกการ์ด'}</div>
@@ -63,13 +81,6 @@ export class LobbyScreen extends BaseScreen {
           </div>
         </button>`;
     }).join('');
-
-    // การ์ดที่เหลือเข้าตลาด
-    const market = state.marketChars();
-    $('lobby-market-count').textContent = `${market.length} ใบ`;
-    $('lobby-market-preview').innerHTML = market.map(c =>
-      `<span class="inline-flex items-center gap-1 rounded-full bg-slate-900/70 border border-slate-600 px-2.5 py-1 text-xs text-slate-200">${c.emoji} ${esc(c.name)}</span>`
-    ).join('') || '<span class="text-xs text-slate-500">ไม่มีการ์ดเหลือ</span>';
 
     // ปุ่มเริ่มเกม / ข้อความรอ Host
     const isHost = state.isHost();

@@ -1,16 +1,16 @@
 import { BaseView } from './BaseView.js';
 import { getChar } from '../models/characters/index.js';
 import { esc, formatMoney } from '../utils/helpers.js';
+import { pixelSprite } from './pixelTokens.js';
 
 /**
- * ตำแหน่งช่องบนกริด 10x10 เรียงตามเข็มนาฬิกา เริ่มมุมซ้ายบน
- *  0-9 แถวบน | 10-18 คอลัมน์ขวา | 19-27 แถวล่าง (ขวา→ซ้าย) | 28-35 คอลัมน์ซ้าย (ล่าง→บน)
+ * ตำแหน่งช่องบนกริด 12x8 เรียงตามเข็มนาฬิกา เริ่มมุมซ้ายบน
  */
 export function tilePosition(i) {
-  if (i <= 9) return { row: 1, col: i + 1 };
-  if (i <= 18) return { row: i - 8, col: 10 };
-  if (i <= 27) return { row: 10, col: 10 - (i - 18) };
-  return { row: 10 - (i - 27), col: 1 };
+  if (i <= 11) return { row: 1, col: i + 1 };
+  if (i <= 17) return { row: i - 10, col: 12 };
+  if (i <= 29) return { row: 8, col: 12 - (i - 18) };
+  return { row: 8 - (i - 29), col: 1 };
 }
 
 /** กระดานเกม: สร้างช่องรอบนอกและอัปเดตสถานะ/หมากผู้เล่นทุกครั้งที่ข้อมูลห้องเปลี่ยน */
@@ -59,9 +59,10 @@ export class Board extends BaseView {
       const compact = chars.length > 3 ? `👥${chars.length}` : emojis;
 
       const here = players.filter(p => (p.position || 0) === i);
-      const tokens = here.map(p =>
-        `<i class="token ${p.id === turnId ? 'turn' : ''}" style="--c:${esc(p.color)}" title="${esc(p.name)}">${esc(p.emoji)}</i>`
-      ).join('');
+      const tokens = here.map(p => {
+        const sprite = pixelSprite(p.emoji);
+        return `<i class="token ${sprite ? 'pixel' : ''} ${p.id === turnId ? 'turn' : ''}" style="--c:${esc(p.color)}" title="${esc(p.name)}">${sprite || esc(p.emoji)}</i>`;
+      }).join('');
 
       cell.className = 'tile' + (tile.cleared ? ' cleared' : '') + (pending === i ? ' pending' : '');
       cell.dataset.tier = String(chars.length);

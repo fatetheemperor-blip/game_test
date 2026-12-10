@@ -16,7 +16,7 @@ export class Diplomat extends Character {
         badgeBg: 'bg-rose-500/20',
         badgeBorder: 'border-rose-400/60',
         textAccent: 'text-rose-300',
-        svg: `<img src="lawyer2.jpeg" alt="นักเจรจา" draggable="false"
+        svg: `<img src="lawyer.jpg" alt="นักเจรจา" draggable="false"
                style="width:100%;height:100%;object-fit:cover;display:block">`
     });
   }

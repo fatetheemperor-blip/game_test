@@ -12,7 +12,8 @@ export class LobbyActions extends BaseActions {
       enterSpectatorMode: () => this.enterSpectatorMode(),
       exitSpectatorMode: () => this.exitSpectatorMode(),
       handleNicknameInput: (v) => this.handleNicknameInput(v),
-      selectCharacterInLobby: (id) => this.selectCharacterInLobby(id)
+      selectCharacterInLobby: (id) => this.selectCharacterInLobby(id),
+      selectAvatarInLobby: (emoji) => this.selectAvatarInLobby(emoji)
     };
   }
 
@@ -115,6 +116,30 @@ export class LobbyActions extends BaseActions {
         console.error('Update name error:', err);
       }
     }, 350);
+  }
+
+  // เลือกตัวหมาก/โปรไฟล์ (อีโมจิ) ห้ามซ้ำกับคนอื่นในห้อง
+  async selectAvatarInLobby(emoji) {
+    if (!PLAYER_EMOJIS.includes(emoji)) return;
+    if (!this.state.isInRoom() || this.state.phase !== 'lobby') return;
+    const myId = this.session.playerId;
+    try {
+      let feedback = null;
+      await this.repo.transaction((room) => {
+        if (!room || room.phase !== 'lobby' || !room.players?.[myId]) return room;
+        const takenBy = Object.values(room.players).find(p => p.id !== myId && p.emoji === emoji);
+        if (takenBy) {
+          feedback = { msg: `${takenBy.name} ใช้ตัวนี้อยู่แล้ว`, type: 'warning' };
+          return;
+        }
+        room.players[myId].emoji = emoji;
+        return room;
+      });
+      if (feedback) this.toast.show(feedback.msg, feedback.type);
+    } catch (err) {
+      console.error('selectAvatarInLobby error:', err);
+      this.toast.show('เปลี่ยนโปรไฟล์ไม่สำเร็จ', 'error');
+    }
   }
 
   // เลือก/เปลี่ยน/ยกเลิกการ์ดด้วย transaction ป้องกัน 1 คนถือหลายตัวละคร

@@ -50,8 +50,13 @@ export class SkillCardActions extends BaseActions {
         if (hand.length >= MAX_HAND_SIZE) {
           return fail(`การ์ดเต็ม ${MAX_HAND_SIZE} ใบแล้ว! ตานี้ต้องทำการดีลเท่านั้น`);
         }
-        drawn = Math.min(DRAW_CARD_COUNT, MAX_HAND_SIZE - hand.length);
-        setHandIn(room, myId, [...hand, ...drawRandomSkillCards(drawn)]);
+        const want = Math.min(DRAW_CARD_COUNT, MAX_HAND_SIZE - hand.length);
+        const newCards = drawRandomSkillCards(want, room); // จั่วจากกอง 60 ใบ (การ์ดที่ใช้แล้วกลับเข้ากองแล้ว)
+        if (newCards.length === 0) {
+          return fail('กองการ์ดหมดแล้ว! รอให้มีคนใช้การ์ดก่อน ตานี้ต้องทำการดีลแทน');
+        }
+        drawn = newCards.length;
+        setHandIn(room, myId, [...hand, ...newCards]);
 
         // ปิดอีเวนต์ + เปลี่ยนเทิร์น + สุ่มราคาตลาดใหม่ (เหมือนการข้ามเทิร์นปกติ)
         advanceTurn(room);

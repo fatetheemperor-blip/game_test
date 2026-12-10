@@ -16,8 +16,8 @@ export class Explorer extends Character {
         badgeBg: 'bg-orange-500/20',
         badgeBorder: 'border-orange-400/60',
         textAccent: 'text-orange-300',
-        svg: `<img src="explorer.jpeg" alt="นักผจญภัย" draggable="false"
-               style="width:100%;height:100%;object-fit:cover;display:block">`
+        svg: `<img src="f.jpg" alt="นักผจญภัย" draggable="false"
+               style="width:100%;height:100%;object-fit:cover;object-position:center 70%;display:block">`
     });
   }
 }

@@ -16,8 +16,8 @@ export class Banker extends Character {
         badgeBg: 'bg-amber-500/20',
         badgeBorder: 'border-amber-400/60',
         textAccent: 'text-amber-300',
-        svg: `<img src="banker.jpeg" alt="นายธนาคาร" draggable="false"
-               style="width:100%;height:100%;object-fit:cover;display:block">`
+        svg: `<img src="b.jpg" alt="นายธนาคาร" draggable="false"
+               style="width:100%;height:100%;object-fit:cover;object-position:center 75%;display:block">`
     });
   }
 }

@@ -51,16 +51,16 @@ body {
 @keyframes toastIn  { from { opacity: 0; transform: translateY(-10px) scale(0.96); } to { opacity: 1; transform: none; } }
 @keyframes toastOut { from { opacity: 1; } to { opacity: 0; transform: translateY(-8px); } }
 
-/* ---------- กระดาน 10x10 (36 ช่องรอบนอก) ---------- */
+/* ---------- กระดาน 12x8 (36 ช่องรอบนอก) ---------- */
 .board-grid {
   display: grid;
-  grid-template-columns: repeat(10, minmax(0, 1fr));
-  grid-template-rows: repeat(10, minmax(0, 1fr));
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows: repeat(8, minmax(0, 1fr));
   gap: 3px;
-  width: min(100%, 780px);
-  aspect-ratio: 1 / 1;
+  width: min(100%, 1100px);
+  aspect-ratio: 12 / 8;
 }
-.board-center { grid-row: 2 / 10; grid-column: 2 / 10; min-width: 0; min-height: 0; }
+.board-center { grid-row: 2 / 8; grid-column: 2 / 12; min-width: 0; min-height: 0; }
 
 .tile {
   position: relative;
@@ -124,6 +124,13 @@ body {
 .token.turn { animation: bounceToken 0.9s ease-in-out infinite; box-shadow: 0 0 8px var(--c); }
 @keyframes bounceToken { 50% { transform: translateY(-3px); } }
 
+.token.pixel {
+  width: 24px; height: 24px;
+  background: none; border: none; border-radius: 0;
+  filter: drop-shadow(0 0 1.5px var(--c)) drop-shadow(0 1px 0 rgba(0,0,0,.7));
+}
+.token.pixel svg { width: 100%; height: 100%; display: block; }
+
 @media (min-width: 640px) {
   .board-grid { gap: 4px; }
   .tile { padding: 4px 2px 20px; border-radius: 10px; gap: 2px; }
@@ -132,6 +139,7 @@ body {
   .tile-title { display: -webkit-box; }
   .tile-reward { display: block; }
   .token { width: 19px; height: 19px; font-size: 12px; }
+  .token.pixel { width: 36px; height: 36px; }
 }
 
 /* ---------- ลูกเต๋า 3 มิติ ---------- */
@@ -292,3 +300,19 @@ body {
 #closing-banner.urgent .closing-card { border-color: rgba(251, 113, 133, 0.85); box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.3), 0 10px 30px -10px rgba(0, 0, 0, 0.7); }
 #closing-banner.urgent #closing-banner-bar { background-color: #fb7185; }
 #closing-banner.urgent #closing-banner-title { color: #fecdd3; }
+
+/* ---------- ตัวเลือกโปรไฟล์ในล็อบบี้ ---------- */
+.avatar-opt {
+  width: 52px; height: 52px; padding: 6px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 2px solid #334155;
+  transition: transform 0.12s ease, border-color 0.2s ease;
+}
+.avatar-opt svg { width: 100%; height: 100%; display: block; }
+.avatar-opt:hover:not(:disabled) { transform: translateY(-2px); border-color: #fbbf24; }
+.avatar-opt.mine { border-color: #fbbf24; background: rgba(251, 191, 36, 0.12); box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.25); }
+.avatar-opt.taken { opacity: 0.3; filter: grayscale(0.8); cursor: not-allowed; }
+
+.avatar-mini { width: 28px; height: 28px; flex-shrink: 0; display: inline-block; }
+.avatar-mini svg { width: 100%; height: 100%; display: block; }

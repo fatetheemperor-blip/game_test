@@ -44,7 +44,8 @@ export class GameActions extends BaseActions {
     const playerHands = {};
     players.forEach(p => {
       updatedPlayers[p.id] = { ...p, money: STARTING_MONEY, position: 0 };
-      playerHands[p.id] = drawRandomSkillCards(STARTING_HAND_SIZE);
+      // ส่ง { playerHands } ที่แจกไปแล้วเข้าไป เพื่อไม่ให้แจกเกินจำนวนในกอง 60 ใบ
+      playerHands[p.id] = drawRandomSkillCards(STARTING_HAND_SIZE, { playerHands });
     });
 
     try {

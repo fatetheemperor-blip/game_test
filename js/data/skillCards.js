@@ -22,19 +22,64 @@ export const SKILL_CARDS = {
   }
 };
 
-// ถ่วงน้ำหนักโอกาสสุ่มออก (ปรับเพิ่ม-ลดได้ตามความสมดุลที่ต้องการ)
-const DRAW_POOL = [
-  'proxy_engineer', 'proxy_banker', 'proxy_detective',
-  'proxy_medic', 'proxy_diplomat', 'proxy_explorer',
-  'stop', 'stop',
-  'hijack', 'hijack',
-  'steal_staff', 'steal_staff', 'steal_staff'
-];
+/**
+ * กองการ์ดสกิลทั้งหมด 60 ใบ
+ *  - การ์ดตัวแทน 6 อาชีพ × 5 ใบ = 30
+ *  - Stop 10 | ขโมยพนักงาน 15 | แย่งดีล 5
+ * การ์ดที่ใช้แล้ว (หรือถูกทำลาย / ผู้เล่นออกจากห้อง) จะกลับเข้ากองอัตโนมัติ
+ * เพราะกองคำนวณจาก "60 ใบ − การ์ดที่อยู่บนมือทุกคน − การ์ดตัวแทนที่วางอยู่บนโต๊ะ"
+ */
+export const DECK_COMPOSITION = {
+  proxy_engineer: 5,
+  proxy_banker: 5,
+  proxy_detective: 5,
+  proxy_medic: 5,
+  proxy_diplomat: 5,
+  proxy_explorer: 5,
+  stop: 10,
+  steal_staff: 15,
+  hijack: 5
+};
+export const DECK_SIZE = Object.values(DECK_COMPOSITION).reduce((a, b) => a + b, 0); // 60
 
-export function drawRandomSkillCards(count = 1) {
+/** นับการ์ดแต่ละชนิดที่ยังอยู่ในเกม (บนมือทุกคน + การ์ดตัวแทนที่วางเสนออยู่) */
+function countCardsInPlay(room) {
+  const counts = {};
+  const add = (type) => { if (type) counts[type] = (counts[type] || 0) + 1; };
+  Object.values(room?.playerHands || {}).forEach(hand => {
+    (Array.isArray(hand) ? hand : Object.values(hand || {})).forEach(c => add(c?.type));
+  });
+  Object.values(room?.proxyOffers || {}).forEach(byPlayer => {
+    Object.values(byPlayer || {}).forEach(o => add(o?.cardType));
+  });
+  return counts;
+}
+
+/** การ์ดที่ยังเหลือในกอง (array ของ type) */
+function remainingDeck(room) {
+  const inPlay = countCardsInPlay(room);
+  const deck = [];
+  Object.entries(DECK_COMPOSITION).forEach(([type, total]) => {
+    const left = Math.max(0, total - (inPlay[type] || 0));
+    for (let i = 0; i < left; i++) deck.push(type);
+  });
+  return deck;
+}
+
+/** จำนวนการ์ดที่เหลือในกอง (ไว้แสดงผลได้) */
+export function deckRemainingCount(room) {
+  return remainingDeck(room).length;
+}
+
+/**
+ * จั่วการ์ดจากกองแบบสุ่ม (ไม่คืนกองระหว่างจั่ว) ส่ง room เข้ามาเพื่อหักการ์ดที่อยู่ในเกมแล้ว
+ * ถ้ากองเหลือไม่พอจะได้การ์ดน้อยกว่าที่ขอ (หรือ [] ถ้ากองหมด)
+ */
+export function drawRandomSkillCards(count = 1, room = null) {
+  const deck = remainingDeck(room);
   const cards = [];
-  for (let i = 0; i < count; i++) {
-    const type = DRAW_POOL[Math.floor(Math.random() * DRAW_POOL.length)];
+  for (let i = 0; i < count && deck.length > 0; i++) {
+    const [type] = deck.splice(Math.floor(Math.random() * deck.length), 1);
     const def = SKILL_CARDS[type];
     cards.push({
       uid: 'c_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7),
